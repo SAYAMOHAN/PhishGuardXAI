@@ -1,30 +1,30 @@
 {
   "model": "URL GCN",
-  "selected_threshold": 0.25,
+  "selected_threshold": 0.3,
   "seed": 42,
-  "nodes": 99814,
-  "directed_edges_before_split_filter": 96466,
-  "train_nodes": 64424,
-  "validation_nodes": 14072,
-  "test_nodes": 21318,
-  "train_unique_hostnames": 33011,
-  "validation_unique_hostnames": 8253,
-  "test_unique_hostnames": 10317,
-  "best_epoch": 30,
-  "best_validation_f1": 0.5344597598932859,
-  "test_accuracy": 0.8209025236889014,
-  "test_precision": 0.5990919409761635,
-  "test_recall": 0.5625666169260286,
-  "test_f1": 0.580255057167986,
-  "test_roc_auc": 0.7808527228079316,
+  "nodes": 99805,
+  "directed_edges_before_split_filter": 96382,
+  "train_nodes": 64164,
+  "validation_nodes": 14958,
+  "test_nodes": 20683,
+  "train_unique_hostnames": 33032,
+  "validation_unique_hostnames": 8259,
+  "test_unique_hostnames": 10323,
+  "best_epoch": 24,
+  "best_validation_f1": 0.5523656776263032,
+  "test_accuracy": 0.8279263162984093,
+  "test_precision": 0.6625141562853907,
+  "test_recall": 0.497131931166348,
+  "test_f1": 0.5680301007403811,
+  "test_roc_auc": 0.7575917533087394,
   "test_confusion_matrix": [
     [
-      14861,
-      1766
+      14784,
+      1192
     ],
     [
-      2052,
-      2639
+      2367,
+      2340
     ]
   ],
   "note": "Experimental URL GCN; hostname-grouped split; edges crossing splits removed; CPU training."

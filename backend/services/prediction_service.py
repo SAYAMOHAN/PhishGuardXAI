@@ -1,4 +1,5 @@
 import os
+from pyexpat import features
 import sys
 import joblib
 import pandas as pd
@@ -28,8 +29,8 @@ if PROJECT_DIR not in sys.path:
 # --------------------------------------------------
 
 from feature_extractor import (
-    extract_features,
-    FEATURE_NAMES
+    extract_features_26,
+    FEATURE_NAMES_26,
 )
 
 from xai.shap_explainer import (
@@ -37,30 +38,36 @@ from xai.shap_explainer import (
     calculate_shap_evidence
 )
 
-from services.risk_engine import (
-    calculate_model_disagreement,
-    calculate_risk_score,
-    determine_risk_level
-)
+from services.risk_engine import risk_engine
+from models.bert.predict import predict_bert
+from models.gnn.predict import predict_gnn
 
 
 # --------------------------------------------------
 # Load LightGBM model
 # --------------------------------------------------
 
-MODEL_PATH = os.path.join(
-    BASE_DIR,
-    "models",
-    "lightgbm",
-    "lightgbm_model.pkl"
+
+MODEL_PATH = os.path.abspath(
+    os.path.join(
+        BASE_DIR,
+        "..",
+        "models",
+        "lightgbm",
+        "lightgbm_model_26_parity_candidate.pkl",
+    )
 )
 
 model = joblib.load(MODEL_PATH)
 
-print(
-    "Prediction service: "
-    "LightGBM model loaded successfully!"
-)
+if model.n_features_in_ != len(FEATURE_NAMES_26):
+    raise ValueError(
+        f"Model expects {model.n_features_in_} features, "
+        f"but the extractor defines {len(FEATURE_NAMES_26)}."
+    )
+
+print("Prediction service: 26-feature LightGBM model loaded successfully!")
+print("Model feature count:", model.n_features_in_)
 
 
 # --------------------------------------------------
@@ -73,17 +80,13 @@ def predict_url(url):
     # 1. Extract features
     # ----------------------------------------------
 
-    features = extract_features(url)
+    features = extract_features_26(url)
 
-    # Keep exact feature order
-    feature_values = [
-        features[name]
-        for name in FEATURE_NAMES
-    ]
+    feature_values = [features[name] for name in FEATURE_NAMES_26]
 
     X = pd.DataFrame(
         [feature_values],
-        columns=FEATURE_NAMES
+        columns=FEATURE_NAMES_26
     )
 
 
@@ -178,23 +181,21 @@ def predict_url(url):
     # 9. Adaptive Risk Engine
     # ----------------------------------------------
 
-    # TEMPORARY:
-    # BERT and GNN probabilities will be replaced
-    # with actual model outputs during final integration.
+    
+    # Use actual independent model predictions.
+    bert_probability = float(predict_bert(url))
+    gnn_probability = float(predict_gnn(url))
 
-    bert_probability = phishing_probability
-
-    gnn_probability = phishing_probability
 
 
     # ----------------------------------------------
     # 9A. Model disagreement
     # ----------------------------------------------
 
-    model_disagreement = calculate_model_disagreement(
-        bert_probability=bert_probability,
-        lightgbm_probability=phishing_probability,
-        gnn_probability=gnn_probability
+    model_disagreement = risk_engine.calculate_mdi(
+        bert_probability,
+        phishing_probability,
+        gnn_probability
     )
 
 
@@ -202,25 +203,23 @@ def predict_url(url):
     # 9B. Adaptive Risk Score
     # ----------------------------------------------
 
-    adaptive_risk_score = calculate_risk_score(
-        bert_probability=bert_probability,
-        lightgbm_probability=phishing_probability,
-        gnn_probability=gnn_probability,
-        shap_evidence=shap_evidence,
-        confidence=confidence_normalized,
-        model_disagreement=model_disagreement
+    
+    risk_result = risk_engine.evaluate_risk(
+        p_bert=bert_probability,
+        p_lgbm=phishing_probability,
+        p_gnn=gnn_probability,
+        features=features
     )
+
+    adaptive_risk_score = risk_result["risk_score"]
+
 
 
     # ----------------------------------------------
     # 9C. Adaptive Risk Level
     # ----------------------------------------------
 
-    adaptive_risk_level = determine_risk_level(
-        risk_score=adaptive_risk_score,
-        model_disagreement=model_disagreement,
-        confidence=confidence_normalized
-    )
+    adaptive_risk_level = risk_result["decision"]
 
 
     # ----------------------------------------------
@@ -236,6 +235,10 @@ def predict_url(url):
         "probability": phishing_probability,
 
         "lightgbm_probability": phishing_probability,
+        
+        "bert_probability": bert_probability,
+        
+        "gnn_probability": gnn_probability,
 
         "confidence": confidence,
 

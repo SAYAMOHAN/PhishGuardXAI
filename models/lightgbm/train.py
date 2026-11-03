@@ -1,59 +1,26 @@
-import pandas as pd
-import numpy as np
+
 import re
+from pathlib import Path
+
 import joblib
-
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+import pandas as pd
 from lightgbm import LGBMClassifier
-
-
-# 1. Load dataset
-df = pd.read_csv("dataset/phishing_dataset.csv.csv", encoding="latin-1")
-
-# 2. Data cleaning
-df = df.dropna()
-df = df.drop_duplicates()
-
-
-# 3. Convert labels
-df["Label"] = df["Label"].map({
-    "good": 0,
-    "bad": 1
-})
-
-df = df.dropna(subset=["Label"])
-df["Label"] = df["Label"].astype(int)
-
-
-# 4. Feature extraction
-
-df["URL_Length"] = df["URL"].apply(len)
-df["No_of_Dots"] = df["URL"].str.count(r"\.")
-df["No_of_Hyphens"] = df["URL"].str.count("-")
-df["No_of_Digits"] = df["URL"].str.count(r"\d")
-df["Has_HTTPS"] = df["URL"].apply(
-    lambda url: 1 if str(url).lower().startswith("https://") else 0
+from sklearn.metrics import (
+    accuracy_score,
+    classification_report,
+    confusion_matrix,
+    precision_score,
+    recall_score,
 )
-df["No_of_Slashes"] = df["URL"].str.count("/")
-df["No_of_Underscores"] = df["URL"].str.count("_")
-df["No_of_QuestionMarks"] = df["URL"].str.count(r"\?")
-df["No_of_EqualSigns"] = df["URL"].str.count("=")
-df["No_of_At"] = df["URL"].str.count("@")
+from sklearn.model_selection import train_test_split
 
+ROOT = Path(__file__).resolve().parents[2]
+DATASET_PATH = ROOT / "dataset" / "phishing_site_urls.csv"
+CANDIDATE_MODEL_PATH = (
+    ROOT / "models" / "lightgbm" / "lightgbm_model_candidate.pkl"
+)
 
-# Check IP address
-def has_ip(url):
-    pattern = r'(\d{1,3}\.){3}\d{1,3}'
-    return 1 if re.search(pattern, url) else 0
-
-
-df["Has_IP"] = df["URL"].apply(has_ip)
-
-
-# 5. Select features
-
-features = [
+FEATURES = [
     "URL_Length",
     "No_of_Dots",
     "No_of_Hyphens",
@@ -64,94 +31,132 @@ features = [
     "No_of_QuestionMarks",
     "No_of_EqualSigns",
     "No_of_At",
-    "Has_IP"
+    "Has_IP",
 ]
 
 
-X = df[features]
-y = df["Label"]
-
-import os
-
-os.makedirs("datasets/processed", exist_ok=True)
-
-df.to_csv(
-    "datasets/processed/processed_phishing_urls.csv",
-    index=False
-)
-
-print("Processed dataset saved")
+def has_ip(url):
+    pattern = r"(\d{1,3}\.){3}\d{1,3}"
+    return int(bool(re.search(pattern, str(url))))
 
 
-# 6. Split data
+def main():
+    if not DATASET_PATH.exists():
+        raise FileNotFoundError(
+            f"Original dataset not found: {DATASET_PATH}"
+        )
 
-X_train, X_test, y_train, y_test = train_test_split(
-    X,
-    y,
-    test_size=0.2,
-    random_state=42,
-    stratify=y
-)
+    df = pd.read_csv(DATASET_PATH, encoding="latin-1")
 
-# 7. Train LightGBM
+    required = {"URL", "Label"}
+    if not required.issubset(df.columns):
+        raise ValueError(
+            f"Expected columns {required}; found {list(df.columns)}"
+        )
 
-model = LGBMClassifier(random_state=42)
+    df = df.dropna(subset=["URL", "Label"]).copy()
+    df["URL"] = df["URL"].astype(str).str.strip()
+    df["Label"] = df["Label"].astype(str).str.strip().str.lower()
+    df = df[(df["URL"] != "") & (df["Label"] != "")]
 
-model.fit(X_train, y_train)
+    # Explicit mapping: legitimate=0, phishing=1.
+    df["Label"] = df["Label"].map({"good": 0, "bad": 1})
+    df = df.dropna(subset=["Label"]).copy()
+    df["Label"] = df["Label"].astype(int)
 
+    # Remove exact URL-label duplicates only.
+    df = df.drop_duplicates(subset=["URL", "Label"]).copy()
 
+    # Check whether the same URL has conflicting labels.
+    conflicts = df.groupby("URL")["Label"].nunique()
+    conflicting_urls = conflicts[conflicts > 1].index
+    if len(conflicting_urls):
+        print(
+            "Removing URLs with conflicting labels:",
+            len(conflicting_urls),
+        )
+        df = df[~df["URL"].isin(conflicting_urls)].copy()
 
-# 8. Evaluate
-y_pred = model.predict(X_test)
+    if df["Label"].nunique() != 2:
+        raise ValueError("Both legitimate and phishing classes are required.")
 
-print("\nAccuracy:", accuracy_score(y_test, y_pred))
-print("\nClassification Report:")
-print(classification_report(
-    y_test,
-    y_pred,
-    target_names=["Legitimate", "Phishing"],
-    zero_division=0
-))
+    urls = df["URL"]
 
-print("\nConfusion Matrix:")
-print("Rows = actual classes; columns = predicted classes")
-print("[Legitimate, Phishing]")
-print(confusion_matrix(y_test, y_pred, labels=[0, 1]))
+    df["URL_Length"] = urls.str.len()
+    df["No_of_Dots"] = urls.str.count(r"\.")
+    df["No_of_Hyphens"] = urls.str.count("-")
+    df["No_of_Digits"] = urls.str.count(r"\d")
+    df["Has_HTTPS"] = urls.str.lower().str.startswith("https://").astype(int)
+    df["No_of_Slashes"] = urls.str.count("/")
+    df["No_of_Underscores"] = urls.str.count("_")
+    df["No_of_QuestionMarks"] = urls.str.count(r"\?")
+    df["No_of_EqualSigns"] = urls.str.count("=")
+    df["No_of_At"] = urls.str.count("@")
+    df["Has_IP"] = urls.apply(has_ip)
 
-# 8B. Evaluate different phishing thresholds
-from sklearn.metrics import precision_score, recall_score, confusion_matrix
+    X = df[FEATURES]
+    y = df["Label"]
 
-phishing_probabilities = model.predict_proba(X_test)[:, 1]
+    print("Dataset:", DATASET_PATH.relative_to(ROOT))
+    print("Rows used:", len(df))
+    print("Label counts (0=legitimate, 1=phishing):")
+    print(y.value_counts().sort_index().to_string())
+    print("Features:", len(FEATURES))
 
-print("\nThreshold Evaluation:")
-for threshold in [0.30, 0.40, 0.50, 0.60]:
-    threshold_predictions = (
-        phishing_probabilities >= threshold
-    ).astype(int)
-
-    precision = precision_score(
-        y_test, threshold_predictions, zero_division=0
+    X_train, X_test, y_train, y_test = train_test_split(
+        X,
+        y,
+        test_size=0.2,
+        random_state=42,
+        stratify=y,
     )
-    recall = recall_score(
-        y_test, threshold_predictions, zero_division=0
-    )
 
-    tn, fp, fn, tp = confusion_matrix(
-        y_test, threshold_predictions, labels=[0, 1]
-    ).ravel()
+    model = LGBMClassifier(random_state=42, n_jobs=-1)
+    model.fit(X_train, y_train)
 
-    false_positive_rate = fp / (fp + tn) if (fp + tn) else 0
+    predictions = model.predict(X_test)
+    probabilities = model.predict_proba(X_test)[:, 1]
 
+    print("\nTest accuracy:", round(accuracy_score(y_test, predictions), 4))
+    print("\nClassification report:")
     print(
-        f"Threshold={threshold:.2f} | "
-        f"Precision={precision:.3f} | "
-        f"Phishing Recall={recall:.3f} | "
-        f"False Positive Rate={false_positive_rate:.3f} | "
-        f"False Negatives={fn}"
+        classification_report(
+            y_test,
+            predictions,
+            labels=[0, 1],
+            target_names=["Legitimate", "Phishing"],
+            zero_division=0,
+        )
     )
+    print("\nConfusion matrix (actual rows, predicted columns):")
+    print(confusion_matrix(y_test, predictions, labels=[0, 1]))
 
-# 9. Save model
+    print("\nThreshold evaluation:")
+    for threshold in [0.30, 0.40, 0.50, 0.60]:
+        threshold_predictions = (probabilities >= threshold).astype(int)
+        precision = precision_score(
+            y_test, threshold_predictions, zero_division=0
+        )
+        recall = recall_score(
+            y_test, threshold_predictions, zero_division=0
+        )
+        tn, fp, fn, tp = confusion_matrix(
+            y_test, threshold_predictions, labels=[0, 1]
+        ).ravel()
+        fpr = fp / (fp + tn) if (fp + tn) else 0
 
-joblib.dump(model, "models/lightgbm/lightgbm_model.pkl")
+        print(
+            f"Threshold={threshold:.2f} | "
+            f"Precision={precision:.3f} | "
+            f"Recall={recall:.3f} | "
+            f"FPR={fpr:.3f} | "
+            f"False negatives={fn}"
+        )
 
-print("Model saved successfully")
+    CANDIDATE_MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(model, CANDIDATE_MODEL_PATH)
+    print("\nCandidate model saved:", CANDIDATE_MODEL_PATH)
+
+
+if __name__ == "__main__":
+    main()

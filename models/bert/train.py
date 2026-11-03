@@ -25,7 +25,8 @@ from transformers import (
 
 SEED = 42
 MODEL_NAME = "google-bert/bert-base-uncased"
-DATA_PATH = Path("dataset/phishing_dataset.csv.csv")
+ROOT = Path(__file__).resolve().parents[2]
+DATA_PATH = ROOT / "dataset" / "phishing_site_urls.csv"
 OUTPUT_DIR = Path("models/bert/saved_model")
 METRICS_PATH = Path("models/bert/evaluation_metrics.json")
 

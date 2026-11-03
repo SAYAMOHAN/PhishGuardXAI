@@ -1,0 +1,189 @@
+[
+  {
+    "file": "dataset\\phishing_site_urls.csv",
+    "rows_inspected": 549346,
+    "columns": [
+      "URL",
+      "Label"
+    ],
+    "missing_values": {
+      "URL": 0,
+      "Label": 0
+    },
+    "duplicate_rows": 42150,
+    "label_distribution": {
+      "good": 392924,
+      "bad": 156422
+    }
+  },
+  {
+    "file": "dataset\\processed_phishing_urls.csv",
+    "rows_inspected": 507196,
+    "columns": [
+      "URL",
+      "Label",
+      "URL_Length",
+      "No_of_Dots",
+      "No_of_Hyphens",
+      "No_of_Digits",
+      "Has_HTTPS",
+      "No_of_Slashes",
+      "No_of_Underscores",
+      "No_of_QuestionMarks",
+      "No_of_EqualSigns",
+      "No_of_At",
+      "Has_IP"
+    ],
+    "missing_values": {
+      "URL": 0,
+      "Label": 0,
+      "URL_Length": 0,
+      "No_of_Dots": 0,
+      "No_of_Hyphens": 0,
+      "No_of_Digits": 0,
+      "Has_HTTPS": 0,
+      "No_of_Slashes": 0,
+      "No_of_Underscores": 0,
+      "No_of_QuestionMarks": 0,
+      "No_of_EqualSigns": 0,
+      "No_of_At": 0,
+      "Has_IP": 0
+    },
+    "duplicate_rows": 0,
+    "label_distribution": {
+      "0": 392897,
+      "1": 114299
+    }
+  },
+  {
+    "file": "notebooks\\phishing_dataset_final_cleaned.csv",
+    "rows_inspected": 35612,
+    "columns": [
+      "URL",
+      "Label",
+      "URL_Length",
+      "No_of_Dots",
+      "No_of_Hyphens",
+      "No_of_Digits",
+      "Has_HTTPS",
+      "No_of_Slashes",
+      "No_of_Underscores",
+      "No_of_QuestionMarks",
+      "No_of_EqualSigns",
+      "No_of_At",
+      "Has_IP",
+      "Domain_Length",
+      "Subdomain_Count",
+      "Path_Length",
+      "Query_Length",
+      "Fragment_Length",
+      "Hostname_Length",
+      "Path_Depth",
+      "Number_of_Parameters",
+      "Letter_Count",
+      "Digit_Ratio",
+      "Special_Character_Count",
+      "Suspicious_Keyword_Count",
+      "Shortening_Service",
+      "Punycode_Indicator",
+      "Port_Presence",
+      "Double_Slash_Redirect",
+      "WWW_Indicator",
+      "IP_Address_Indicator",
+      "URL_Entropy"
+    ],
+    "missing_values": {
+      "URL": 0,
+      "Label": 0,
+      "URL_Length": 0,
+      "No_of_Dots": 0,
+      "No_of_Hyphens": 0,
+      "No_of_Digits": 0,
+      "Has_HTTPS": 0,
+      "No_of_Slashes": 0,
+      "No_of_Underscores": 0,
+      "No_of_QuestionMarks": 0,
+      "No_of_EqualSigns": 0,
+      "No_of_At": 0,
+      "Has_IP": 0,
+      "Domain_Length": 0,
+      "Subdomain_Count": 0,
+      "Path_Length": 0,
+      "Query_Length": 0,
+      "Fragment_Length": 0,
+      "Hostname_Length": 0,
+      "Path_Depth": 0,
+      "Number_of_Parameters": 0,
+      "Letter_Count": 0,
+      "Digit_Ratio": 0,
+      "Special_Character_Count": 0,
+      "Suspicious_Keyword_Count": 0,
+      "Shortening_Service": 0,
+      "Punycode_Indicator": 0,
+      "Port_Presence": 0,
+      "Double_Slash_Redirect": 0,
+      "WWW_Indicator": 0,
+      "IP_Address_Indicator": 0,
+      "URL_Entropy": 0
+    },
+    "duplicate_rows": 0,
+    "label_distribution": {
+      "1": 35538,
+      "0": 74
+    }
+  },
+  {
+    "notebook": "notebooks\\Preprocessed_phishing_site_urls.ipynb",
+    "cell_count": 141,
+    "code_excerpt": [
+      "<a href=\"https://colab.research.google.com/github/SAYAMOHAN/PhishGuardXAI/blob/main/notebooks/Preprocessed_phishing_site_urls.ipynb\" target=\"_parent\"><img src=\"https://colab.research.google.com/assets/colab-badge.svg\" alt=\"Open In Colab\"/></a>",
+      "Import neccessary libraries",
+      "import pandas as pd\nimport numpy as np\nimport matplotlib.pyplot as plt\nimport seaborn as sns",
+      "Load the dataset",
+      "df = pd.read_csv(\"/content/phishing_site_urls.csv\")\ndf.head()",
+      "Dimensions of the dataset",
+      "print(\"Rows and Columns:\", df.shape)",
+      "Dataset Information",
+      "df.info()",
+      "Column names",
+      "print(df.columns)",
+      "Check for missing values"
+    ]
+  },
+  {
+    "notebook": "notebooks\\Preprocessed_phishing_site_urls (2).ipynb",
+    "cell_count": 121,
+    "code_excerpt": [
+      "Import neccessary libraries",
+      "import pandas as pd\nimport numpy as np\nimport matplotlib.pyplot as plt\nimport seaborn as sns",
+      "Load the dataset",
+      "df = pd.read_csv(\"/content/phishing_site_urls.csv\")\ndf.head()",
+      "Dimensions of the dataset",
+      "print(\"Rows and Columns:\", df.shape)",
+      "Dataset Information",
+      "df.info()",
+      "Column names",
+      "print(df.columns)",
+      "Check for missing values",
+      "df.isnull().sum()"
+    ]
+  },
+  {
+    "notebook": "dataset\\Preprocessed_phishing_site_urls (1).ipynb",
+    "cell_count": 70,
+    "code_excerpt": [
+      "Import neccessary libraries",
+      "import pandas as pd\nimport numpy as np\nimport matplotlib.pyplot as plt\nimport seaborn as sns",
+      "Load the dataset",
+      "df = pd.read_csv(\"/content/phishing_site_urls.csv\")\ndf.head()",
+      "Dimensions of the dataset",
+      "print(\"Rows and Columns:\", df.shape)",
+      "Dataset Information",
+      "df.info()",
+      "Column names",
+      "print(df.columns)",
+      "Check for missing values",
+      "df.isnull().sum()"
+    ]
+  }
+]

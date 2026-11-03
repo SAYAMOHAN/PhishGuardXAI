@@ -1,70 +1,112 @@
 
-import joblib
+import importlib.util
+import pickle
+from pathlib import Path
+
+import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import (
     accuracy_score,
-    classification_report,
-    confusion_matrix,
     precision_score,
     recall_score,
     f1_score,
+    confusion_matrix,
+    classification_report,
 )
 
-DATA_PATH = "datasets/processed/processed_phishing_urls.csv"
-MODEL_PATH = "models/lightgbm/lightgbm_model.pkl"
+ROOT = Path(__file__).resolve().parent
+DATA_PATH = ROOT / "dataset" / "phishing_site_urls.csv"
+MODEL_PATH = (
+    ROOT / "models" / "lightgbm" / "lightgbm_model_26_parity_candidate.pkl"
+)
+TRAINER_PATH = ROOT / "dataset" / "train_model.py"
 
-FEATURES = [
-    "URL_Length",
-    "No_of_Dots",
-    "No_of_Hyphens",
-    "No_of_Digits",
-    "Has_HTTPS",
-    "No_of_Slashes",
-    "No_of_Underscores",
-    "No_of_QuestionMarks",
-    "No_of_EqualSigns",
-    "No_of_At",
-    "Has_IP",
-]
+# Load the feature extractor without starting model training.
+spec = importlib.util.spec_from_file_location(
+    "train_model_26", TRAINER_PATH
+)
+trainer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(trainer)
 
-print("Loading processed dataset...")
-df = pd.read_csv(DATA_PATH)
-df = df.dropna(subset=FEATURES + ["Label"])
+print("Loading original dataset...")
+df = pd.read_csv(DATA_PATH, encoding="latin-1")
 
-X = df[FEATURES]
-y = df["Label"].astype(int)
+df = df.dropna(subset=["URL", "Label"]).copy()
+df["URL"] = df["URL"].astype(str).str.strip()
+df["Label"] = df["Label"].astype(str).str.strip().str.lower()
+df = df[(df["URL"] != "") & (df["Label"] != "")].copy()
 
-_, X_test, _, y_test = train_test_split(
+df["Label"] = df["Label"].map({"good": 0, "bad": 1})
+df = df.dropna(subset=["Label"]).copy()
+df["Label"] = df["Label"].astype(int)
+
+# Match the training script's duplicate/conflict handling.
+df = df.drop_duplicates(subset=["URL", "Label"])
+conflicts = df.groupby("URL")["Label"].nunique()
+conflicting_urls = conflicts[conflicts > 1].index
+df = df[~df["URL"].isin(conflicting_urls)].copy()
+df = df.drop_duplicates(subset=["URL"]).reset_index(drop=True)
+
+print("Cleaned rows:", len(df))
+print("Extracting 26 features...")
+X = trainer.extract_improved_features_dataframe(df)
+y = df["Label"].to_numpy()
+
+if X.shape[1] != 26 or len(trainer.FEATURE_NAMES) != 26:
+    raise ValueError(
+        f"Expected 26 features, got matrix={X.shape}, "
+        f"names={len(trainer.FEATURE_NAMES)}"
+    )
+
+X_train, X_test, y_train, y_test = train_test_split(
     X,
     y,
-    test_size=0.2,
+    test_size=0.20,
     random_state=42,
     stratify=y,
 )
 
-print("Loading existing model (no training)...")
-model = joblib.load(MODEL_PATH)
+print("Test rows:", len(y_test))
+print("Loading saved 26-feature candidate...")
+with open(MODEL_PATH, "rb") as f:
+    model = pickle.load(f)
+
+if getattr(model, "n_features_in_", None) != 26:
+    raise ValueError("Saved candidate does not have 26 input features.")
 
 probabilities = model.predict_proba(X_test)[:, 1]
 
-print("\nSaved LightGBM model evaluation")
-print("Test rows:", len(y_test))
-
 for threshold in [0.30, 0.40, 0.50, 0.60]:
     predictions = (probabilities >= threshold).astype(int)
+
     print(f"\nThreshold: {threshold:.2f}")
     print(f"Accuracy:  {accuracy_score(y_test, predictions):.4f}")
-    print(f"Precision: {precision_score(y_test, predictions, zero_division=0):.4f}")
-    print(f"Recall:    {recall_score(y_test, predictions, zero_division=0):.4f}")
-    print(f"F1-score:  {f1_score(y_test, predictions, zero_division=0):.4f}")
+    print(
+        f"Precision: "
+        f"{precision_score(y_test, predictions, zero_division=0):.4f}"
+    )
+    print(
+        f"Recall:    "
+        f"{recall_score(y_test, predictions, zero_division=0):.4f}"
+    )
+    print(
+        f"F1-score:  "
+        f"{f1_score(y_test, predictions, zero_division=0):.4f}"
+    )
+
+predictions = (probabilities >= 0.30).astype(int)
 
 print("\nConfusion matrix at threshold 0.30:")
-print(confusion_matrix(y_test, (probabilities >= 0.30).astype(int), labels=[0, 1]))
+print(confusion_matrix(y_test, predictions, labels=[0, 1]))
+
 print("\nClassification report at threshold 0.30:")
-print(classification_report(
-    y_test,
-    (probabilities >= 0.30).astype(int),
-    target_names=["Legitimate", "Phishing"],
-    zero_division=0,
-))
+print(
+    classification_report(
+        y_test,
+        predictions,
+        labels=[0, 1],
+        target_names=["Legitimate", "Phishing"],
+        zero_division=0,
+    )
+)

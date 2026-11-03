@@ -9,7 +9,7 @@ import pandas as pd
 
 # Resolve paths relative to the project root.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATA_PATH = PROJECT_ROOT / "dataset" / "phishing_dataset.csv.csv"
+DATA_PATH = PROJECT_ROOT / "dataset" / "phishing_site_urls.csv"
 OUTPUT_DIR = PROJECT_ROOT / "models" / "gnn" / "data"
 
 MAX_ROWS = 100_000

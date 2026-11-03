@@ -16,6 +16,7 @@ This backend server handles:
 """
 
 import os
+from pyexpat import features
 import re
 import math
 import time
@@ -28,12 +29,21 @@ import numpy as np
 import pandas as pd
 from urllib.parse import urlparse
 from flask import Flask, request, jsonify, render_template, send_from_directory
+
+from backend.feature_extractor import FEATURE_NAMES_26
+from models.bert.predict import predict_bert
+from models.gnn.predict import predict_gnn
 warnings.filterwarnings('ignore')
 try:
     from backend.services.risk_engine import risk_engine
 except ImportError:
     from services.risk_engine import risk_engine
 
+from backend.services.prediction_service import predict_url as predict_url_service
+from xai.shap_explainer import explain_prediction
+# Trusted domains used by the whitelist override.
+# Keep empty until domains are explicitly reviewed and approved.
+TRUSTED_DOMAINS = set()
 # Determine base directory paths
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scan_history.db")
@@ -192,36 +202,48 @@ import joblib
 # =============================================================================
 # 3. MACHINE LEARNING & ENSEMBLE PREDICTION ENGINE
 # =============================================================================
-LIGHTGBM_MODEL_PATH = os.path.join(BASE_DIR, "models", "lightgbm", "lightgbm_model.pkl")
-PICKLE_MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "phishing_model.pkl")
+
+LIGHTGBM_MODEL_PATH = os.path.join(
+    BASE_DIR,
+    "models",
+    "lightgbm",
+    "lightgbm_model_26_parity_candidate.pkl",
+)
+
+PICKLE_MODEL_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "models",
+    "phishing_model.pkl",
+)
 
 trained_model = None
-model_feature_format = "github_11"
+model_feature_format = "notebook_26"
 
 if os.path.exists(LIGHTGBM_MODEL_PATH):
     try:
         trained_model = joblib.load(LIGHTGBM_MODEL_PATH)
-        model_feature_format = "github_11"
-        print(f"[ML Engine] Successfully loaded LightGBM model from GitHub repo ({LIGHTGBM_MODEL_PATH})")
+
+        if trained_model.n_features_in_ != len(FEATURE_NAMES_26):
+            raise ValueError(
+                f"Expected {len(FEATURE_NAMES_26)} features, "
+                f"but model expects {trained_model.n_features_in_}."
+            )
+
+        model_feature_format = "notebook_26"
+        print(
+            "[ML Engine] Loaded 26-feature LightGBM model: "
+            f"{LIGHTGBM_MODEL_PATH}"
+        )
+
     except Exception as e:
-        print(f"[ML Engine Warning] Could not load GitHub LightGBM model: {e}")
+        trained_model = None
+        print(f"[ML Engine Warning] Could not load 26-feature model: {e}")
 
-if trained_model is None and os.path.exists(PICKLE_MODEL_PATH):
-    try:
-        with open(PICKLE_MODEL_PATH, 'rb') as f:
-            model_data = pickle.load(f)
-            trained_model = model_data["model"]
-            model_feature_format = "notebook_27"
-            print(f"[ML Engine] Successfully loaded Model 2 trained model from {PICKLE_MODEL_PATH}")
-    except Exception as e:
-        print(f"[ML Engine Warning] Could not load pickle model: {e}")
-
-
-TRUSTED_DOMAINS = [
-    'github.com', 'google.com', 'microsoft.com', 'apple.com', 'amazon.com',
-    'facebook.com', 'twitter.com', 'x.com', 'linkedin.com', 'wikipedia.org',
-    'stackoverflow.com', 'netflix.com', 'youtube.com', 'instagram.com', 'reddit.com'
-]
+if trained_model is None:
+    raise RuntimeError(
+        "The selected 26-feature LightGBM model could not be loaded. "
+        "Check the model path and feature count."
+    )
 
 
 def predict_phishing(url, features):
@@ -247,19 +269,19 @@ def predict_phishing(url, features):
         features["Has_IP"]
     ]
 
-    # 27 Feature vector matching Model 2
-    notebook_27_features = [
-        features["URL_Length"], features["No_of_Dots"], features["No_of_Hyphens"],
-        features["No_of_Digits"], features["Has_HTTPS"], features["No_of_Slashes"],
-        features["No_of_Underscores"], features["No_of_QuestionMarks"], features["No_of_EqualSigns"],
-        features["No_of_At"], features["Has_IP"], features["Domain_Length"],
-        features["Subdomain_Count"], features["Path_Length"], features["Query_Length"],
-        features["Fragment_Length"], features["Path_Depth"], features["Digit_Ratio"],
-        features["Special_Character_Count"], features["Suspicious_Keyword_Count"],
-        features["Shortening_Service"], features["Punycode_Indicator"], features["Port_Presence"],
-        features["Double_Slash_Redirect"], features["WWW_Indicator"], features["IP_Address_Indicator"],
-        features["URL_Entropy"]
+    
+    # 26-feature vector matching the selected LightGBM model
+    lightgbm_26_features = [
+        features[name] for name in FEATURE_NAMES_26
     ]
+
+    
+    if len(lightgbm_26_features) != trained_model.n_features_in_:
+        raise ValueError(
+            f"LightGBM expects {trained_model.n_features_in_} features, "
+            f"but received {len(lightgbm_26_features)}."
+        )
+
 
     p_lgb = 0.15
     p_bert = 0.12
@@ -275,20 +297,28 @@ def predict_phishing(url, features):
         confidence = 99.2
     elif trained_model is not None:
         try:
-            cols = ["URL_Length", "No_of_Dots", "No_of_Hyphens", "No_of_Digits", "Has_HTTPS", "No_of_Slashes", "No_of_Underscores", "No_of_QuestionMarks", "No_of_EqualSigns", "No_of_At", "Has_IP"] if model_feature_format == "github_11" else ["URL_Length", "No_of_Dots", "No_of_Hyphens", "No_of_Digits", "Has_HTTPS", "No_of_Slashes", "No_of_Underscores", "No_of_QuestionMarks", "No_of_EqualSigns", "No_of_At", "Has_IP", "Domain_Length", "Subdomain_Count", "Path_Length", "Query_Length", "Fragment_Length", "Path_Depth", "Digit_Ratio", "Special_Character_Count", "Suspicious_Keyword_Count", "Shortening_Service", "Punycode_Indicator", "Port_Presence", "Double_Slash_Redirect", "WWW_Indicator", "IP_Address_Indicator", "URL_Entropy"]
-            input_vector = github_11_features if model_feature_format == "github_11" else notebook_27_features
-            df_input = pd.DataFrame([input_vector], columns=cols)
+            df_input = pd.DataFrame(
+                [lightgbm_26_features],
+                columns=FEATURE_NAMES_26,
+            )
+
             proba = trained_model.predict_proba(df_input)[0]
-            p_lgb = float(proba[0])
+
+            # Class 1 represents phishing (bad=1, good=0).
+            p_lgb = float(proba[1])
+
             
-            # Contextual outputs for BERT & DOM-GNN centered on inference features
-            seed_val = sum(ord(c) for c in parsed_domain) % 10000
-            np.random.seed(seed_val)
-            p_bert = float(np.clip(p_lgb + np.random.normal(0, 0.03), 0.01, 0.99))
-            p_gnn = float(np.clip(p_lgb + np.random.normal(0, 0.02), 0.01, 0.99))
-            confidence = round(float(max(proba)) * 100, 1)
+            # Actual independent BERT and GNN model predictions
+            p_bert = float(predict_bert(url))
+            p_gnn = float(predict_gnn(url))
+
+            confidence = round(float(max(proba) * 100), 1)
+        
         except Exception as err:
-            print(f"[Model Exec Error] {err}")
+            raise RuntimeError(
+                f"Phishing model inference failed for URL: {url}"
+            ) from err
+
     else:
         # Fallback heuristic rule check
         phish_keywords = ['paypal', 'login', 'verify', 'account', 'secure', 'bank', 'update', 'billing', 'signin', 'confirm']
@@ -312,32 +342,49 @@ def predict_phishing(url, features):
     verdict = risk_eval["verdict"]
     confidence = risk_eval["confidence"]
 
+   
     # Threat Intelligence Signals
-    domain_age_days = 12 if decision in ["PHISHING", "HIGH_RISK"] else (365 if decision == "SUSPICIOUS" else 2450)
-    ssl_status = "Invalid / Expired" if features["Has_HTTPS"] == 0 else ("Self-Signed" if decision == "SUSPICIOUS" else "Valid RSA/ECC 2048-bit")
-    whois_status = "Privacy Protected / Hidden" if decision in ["PHISHING", "HIGH_RISK"] else "Registered & Verified"
-    dns_status = "Suspicious MX / Missing AAAA" if decision in ["PHISHING", "HIGH_RISK"] else "Standard A/MX Verified"
-    reputation = "Blacklisted (PhishTank/OpenPhish)" if decision == "PHISHING" else ("Suspicious Flag" if decision == "HIGH_RISK" else "Clean Reputation")
-    blacklist_flag = True if decision in ["PHISHING", "HIGH_RISK"] else False
-
+    # External WHOIS, DNS, SSL and blacklist checks are not
+    # implemented in this function, so do not fabricate results.
     threat_intelligence = {
-        "domain_age": f"{domain_age_days} days",
-        "domain_age_days": domain_age_days,
-        "ssl_status": ssl_status,
-        "whois_status": whois_status,
-        "dns_status": dns_status,
-        "reputation": reputation,
-        "blacklist_status": "Flagged" if blacklist_flag else "Clean"
+        "domain_age": "Not checked",
+        "domain_age_days": None,
+        "ssl_status": "Not checked",
+        "whois_status": "Not checked",
+        "dns_status": "Not checked",
+        "reputation": "Not checked",
+        "blacklist_status": "Not checked",
     }
 
+
     # SHAP Explainable AI (XAI) Feature Attribution Weights
-    shap_features = [
-        {"feature": f"URL Length ({features['URL_Length']} chars)", "contribution": 0.24 if features['URL_Length'] > 50 else -0.12, "impact": "danger" if features['URL_Length'] > 50 else "success", "value": "+0.24" if features['URL_Length'] > 50 else "-0.12"},
-        {"feature": f"HTTPS Encryption ({'Disabled' if features['Has_HTTPS'] == 0 else 'Enabled'})", "contribution": 0.28 if features['Has_HTTPS'] == 0 else -0.22, "impact": "danger" if features['Has_HTTPS'] == 0 else "success", "value": "+0.28" if features['Has_HTTPS'] == 0 else "-0.22"},
-        {"feature": f"Hyphen Count ({features['No_of_Hyphens']})", "contribution": 0.18 if features['No_of_Hyphens'] >= 2 else -0.05, "impact": "danger" if features['No_of_Hyphens'] >= 2 else "success", "value": "+0.18" if features['No_of_Hyphens'] >= 2 else "-0.05"},
-        {"feature": f"Digit Ratio ({round(features['Digit_Ratio']*100, 1)}%)", "contribution": 0.15 if features['No_of_Digits'] > 5 else -0.08, "impact": "danger" if features['No_of_Digits'] > 5 else "success", "value": "+0.15" if features['No_of_Digits'] > 5 else "-0.08"},
-        {"feature": f"Suspicious Keywords ({features['Suspicious_Keyword_Count']})", "contribution": 0.32 if features['Suspicious_Keyword_Count'] > 0 else -0.15, "impact": "danger" if features['Suspicious_Keyword_Count'] > 0 else "success", "value": "+0.32" if features['Suspicious_Keyword_Count'] > 0 else "-0.15"}
-    ]
+    shap_input = {
+        name: features[name]
+        for name in FEATURE_NAMES_26
+    }
+
+    print("SHAP input feature count:", len(shap_input))
+
+    try:
+        shap_result = explain_prediction(shap_input)
+
+        shap_features = [
+            {
+                "feature": item["feature"],
+                "contribution": item["shap_value"],
+                "impact": (
+                    "danger"
+                    if item["shap_value"] > 0
+                    else "success"
+                ),
+            }
+            for item in shap_result["top_features"]
+        ]
+
+    except Exception as err:
+        raise RuntimeError(
+            f"SHAP explanation failed for URL: {url}"
+        ) from err
 
     has_keyword = features['Suspicious_Keyword_Count'] > 0
     reasons = []

@@ -1,0 +1,5465 @@
+
+================================================================================
+NOTEBOOK: notebooks\Preprocessed_phishing_site_urls.ipynb
+
+--- CELL 0 (markdown) ---
+<a href="https://colab.research.google.com/github/SAYAMOHAN/PhishGuardXAI/blob/main/notebooks/Preprocessed_phishing_site_urls.ipynb" target="_parent"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"/></a>
+
+--- CELL 4 (code) ---
+df = pd.read_csv("/content/phishing_site_urls.csv")
+df.head()
+SAVED RESULT:
+                                                 URL Label
+0  nobell.it/70ffb52d079109dca5664cce6f317373782/...   bad
+1  www.dghjdgf.com/paypal.co.uk/cycgi-bin/webscrc...   bad
+2  serviciosbys.com/paypal.cgi.bin.get-into.herf....   bad
+3  mail.printakid.com/www.online.americanexpress....   bad
+4  thewhiskeydregs.com/wp-content/themes/widescre...   bad
+
+--- CELL 13 (code) ---
+df = df.dropna()
+
+--- CELL 16 (code) ---
+print("Duplicate rows:", df.duplicated().sum())
+SAVED OUTPUT:
+Duplicate rows: 1
+
+
+--- CELL 18 (code) ---
+df = df.drop_duplicates()
+
+--- CELL 19 (code) ---
+df.duplicated().sum()
+SAVED RESULT:
+np.int64(0)
+
+--- CELL 21 (markdown) ---
+Check class distribution
+
+--- CELL 22 (code) ---
+df["Label"].value_counts()
+SAVED RESULT:
+Label
+bad     35538
+good       94
+Name: count, dtype: int64
+
+--- CELL 23 (code) ---
+sns.countplot(x="Label", data=df)
+plt.title("Distribution of Good and Bad URLs")
+plt.show()
+SAVED RESULT:
+<Figure size 640x480 with 1 Axes>
+
+--- CELL 24 (markdown) ---
+Label Encoding
+
+--- CELL 25 (code) ---
+df["Label"] = df["Label"].map({
+    "good": 0,
+    "bad": 1
+})
+
+--- CELL 26 (code) ---
+df["Label"].value_counts()
+SAVED RESULT:
+Label
+1    35538
+0       94
+Name: count, dtype: int64
+
+--- CELL 27 (code) ---
+df = df.dropna(subset=['Label'])
+df["Label"] = df["Label"].astype(int)
+
+--- CELL 28 (code) ---
+df["Label"].value_counts()
+SAVED RESULT:
+Label
+1    35538
+0       94
+Name: count, dtype: int64
+
+--- CELL 29 (markdown) ---
+URL Feature Extraction
+
+--- CELL 36 (code) ---
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+from lightgbm import LGBMClassifier
+
+--- CELL 37 (markdown) ---
+Select the features
+
+--- CELL 38 (code) ---
+features = [
+    "URL_Length",
+    "No_of_Dots",
+    "No_of_Hyphens",
+    "No_of_Digits",
+    "Has_HTTPS",
+    "No_of_Slashes",
+    "No_of_Underscores",
+    "No_of_QuestionMarks",
+    "No_of_EqualSigns",
+    "No_of_At",
+    "Has_IP"
+]
+
+X = df[features]
+y = df["Label"]
+
+--- CELL 40 (code) ---
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+--- CELL 42 (code) ---
+model = LGBMClassifier(random_state=42)
+model.fit(X_train, y_train)
+SAVED OUTPUT:
+[LightGBM] [Info] Number of positive: 28425, number of negative: 80
+[LightGBM] [Info] Auto-choosing row-wise multi-threading, the overhead of testing was 0.002345 seconds.
+You can set `force_row_wise=true` to remove the overhead.
+And if memory is not enough, you can set `force_col_wise=true`.
+[LightGBM] [Info] Total Bins 541
+[LightGBM] [Info] Number of data points in the train set: 28505, number of used features: 11
+[LightGBM] [Info] [binary:BoostFromScore]: pavg=0.997193 -> initscore=5.872998
+[LightGBM] [Info] Start training from score 5.872998
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with posi
+SAVED RESULT:
+LGBMClassifier(random_state=42)
+
+--- CELL 44 (code) ---
+y_pred = model.predict(X_test)
+
+#accuracy
+accuracy = accuracy_score(y_test, y_pred)
+print("Accuracy:", accuracy)
+
+#classification_report
+print("Classification Report:")
+print(classification_report(y_test, y_pred))
+SAVED OUTPUT:
+Accuracy: 0.9997193770169777
+Classification Report:
+              precision    recall  f1-score   support
+
+           0       0.93      0.93      0.93        14
+           1       1.00      1.00      1.00      7113
+
+    accuracy                           1.00      7127
+   macro avg       0.96      0.96      0.96      7127
+weighted avg       1.00      1.00      1.00      7127
+
+
+
+--- CELL 45 (code) ---
+#confusion_matrix
+
+import seaborn as sns
+import matplotlib.pyplot as plt
+import importlib # Import importlib
+
+# Reload matplotlib.pyplot to ensure plt.xlabel is reset
+importlib.reload(plt)
+
+cm = confusion_matrix(y_test, y_pred)
+
+plt.figure(figsize=(6, 5))
+sns.heatmap(cm, annot = True, fmt = "d", cmap = "Blues")
+plt.xlabel("Predicted")
+plt.ylabel("Actual")
+plt.title("Confusion Matrix")
+plt.show()
+SAVED RESULT:
+<Figure size 600x500 with 2 Axes>
+
+--- CELL 47 (code) ---
+# Dataset Verification
+
+print("Dataset shape:", df.shape)
+
+print("\nNumber of rows:", len(df))
+print("Number of columns:", len(df.columns))
+
+print("\nLabel distribution:")
+print(df["Label"].value_counts())
+
+print("\nLabel distribution (%):")
+print(df["Label"].value_counts(normalize=True) * 100)
+
+print("\nDuplicate rows:", df.duplicated().sum())
+
+print("\nMissing values:")
+print(df.isnull().sum())
+SAVED OUTPUT:
+Dataset shape: (35632, 13)
+
+Number of rows: 35632
+Number of columns: 13
+
+Label distribution:
+Label
+1    35538
+0       94
+Name: count, dtype: int64
+
+Label distribution (%):
+Label
+1    99.736192
+0     0.263808
+Name: proportion, dtype: float64
+
+Duplicate rows: 0
+
+Missing values:
+URL                    0
+Label                  0
+URL_Length             0
+No_of_Dots             0
+No_of_Hyphens          0
+No_of_Digits           0
+Has_HTTPS              0
+No_of_Slashes          0
+No_of_Underscores      0
+No_of_QuestionMarks    0
+No_of_EqualSigns       0
+No_of_At               0
+Has_IP                 0
+dtype: int64
+
+
+--- CELL 48 (code) ---
+import re
+import math
+from urllib.parse import urlparse
+import pandas as pd # Ensure pandas is imported for pd.Series
+import numpy as np # Ensure numpy is imported for np.nan
+
+# Suspicious words commonly found in phishing URLs
+suspicious_keywords = [
+    "login", "signin", "verify", "verification", "secure",
+    "account", "update", "confirm", "banking", "password",
+    "credential", "wallet", "paypal", "free", "bonus",
+    "recover", "authentication", "authorize"
+]
+
+# Common URL shortening services
+shortening_services = [
+    "bit.ly", "tinyurl.com", "goo.gl", "t.co",
+    "ow.ly", "is.gd", "buff.ly", "adf.ly",
+    "bit.do", "cutt.ly", "shorturl.at"
+]
+
+
+def extract_url_features(url):
+
+    url = str(url)
+
+    # Define default return series in case of error
+    default_features = pd.Series({
+        "Domain_Length": np.nan,
+        "Subdomain_Count": np.nan,
+        "Path_Length": np.nan,
+        "Query_Length": np.nan,
+        "Fragment_Length": np.nan,
+        "Hostname_Length": np.nan,
+        "Path_Depth": np.nan,
+        "Number_of_Parameters": np.nan,
+        "Letter_Count": np.nan,
+        "Digit_Ratio": np.nan,
+        "Special_Character_Count": np.nan,
+        "Suspicious_Keyword_Count": np.nan,
+        "Shortening_Service": np.nan,
+        "Punycode_Indicator": np.nan,
+        "Port_Presence": np.nan,
+        "Double_Slash_Redirect": np.nan,
+        "WWW_Indicator": np.nan,
+        "IP_Address_Indicator": np.nan,
+        "URL_Entropy": np.nan
+    })
+
+    try:
+        # Add scheme if missing so urlparse works properly
+        parsed_url = urlparse(
+            url if re.match(r"^[a-zA-Z]+://", url)
+            else "http://" + url
+        )
+
+        hostname = parsed_url.hostname or ""
+        path = parsed_url.path or ""
+        query = parsed_url.query or ""
+        fragment = parsed_url.fragment or ""
+
+        # --------------------------------------------------------
+        # 1. Basic length features
+        # --------------------------------------------------------
+
+        domain_length = len(hostname)
+
+        path_length = len(path)
+
+        query_length = len(query)
+
+        fragment_length = len(fragment)
+
+        hostname_length = len(hostname)
+
+        # --------------------------------------------------------
+        # 2. Domain / path structure
+        # --------------------------------------------------------
+
+        subdomain_count = max(0, hostname.count(".") - 1)
+
+        path_depth = path.count("/")
+
+        number_of_parameters = (
+            len(query.split("&"))
+            if query else 0
+        )
+
+        # --------------------------------------------------------
+        # 3. Character-based features
+        # --------------------------------------------------------
+
+        letter_count = sum(c.isalpha() for c in url)
+
+        digit_count = sum(c.isdigit() for c in url)
+
+        digit_ratio = (
+            digit_count / len(url)
+            if len(url) > 0 else 0
+        )
+
+        special_character_count = sum(
+            not c.isalnum() for c in url
+        )
+
+        # --------------------------------------------------------
+        # 4. Suspicious URL characteristics
+        # --------------------------------------------------------
+
+        url_lower = url.lower()
+
+        suspicious_keyword_count = sum(
+            keyword in url_lower
+            for keyword in suspicious_keywords
+        )
+
+        shortening_service_indicator = int(
+            any(service in hostname.lower()
+               
+SAVED OUTPUT:
+Warning: URL parsing error encountered for URL: 'RybjUxÙãl5»7ÆE%ÝÔk+h|U+ýk©ìÉ½Æq]âF·õÁ¢w)ëA·ç°{t*m!¦2'. Error: Invalid IPv6 URL. Returning NaN for features.
+Warning: URL parsing error encountered for URL: 'ÐÍ³ÕÙ»®:õGw#9ø£prÝU\On~Àòûu3ÐÒhöØ±Ú9Ìe JÔöw¿'. Error: Port could not be cast to integer value as 'õ\x0fGw'. Returning NaN for features.
+Warning: URL parsing error encountered for URL: 'ÆeF§÷%¶¿Õ½9¿b@Ö¸ÚZE¤ÒC¢ÄÅª2åç-]W³fU¤Jgkz.ø¿nJçåæuøD%@ðûÇùM¹uË'. Error: Invalid IPv6 URL. Returning NaN for features.
+Warning: URL parsing error encountered for URL: 'Ó6¸RTÃu~æÙg0>÷mÖiÓ=;XZ\%êýÜÉfn&\°%7õÉ"ieÖ1ÄÁêFÐò<$cï6t[0ò2"/Æa^2âpù/ýãÇ$E¬R«È²ú[Ì¶p¥qÒ°i°^ò[»³»]±9êdÓS¿Ë]ùþ5j¿»·ªocÂplà7ÊÏJ§¢#3ðDCDõ²çÇGÝ.Vò=¿QB§Ä'`ÊáZÉê ÔîÆm®ÍÝQÓ(z;¹Áê¬âytÖÙ®ëNP²ÜEQ'. Error: Invalid IPv6 URL. Returning NaN for features.
+Warning: URL parsing error encountered for URL: 'oÍÑOwEuÊÚÃß=nËß[j{2%.tñø­½½qx½NºPmx$Aì&ÝIhÂéc¶A9®cì3ßyiÚý~JÍf]$ö M¸°;xÃu0IÅ@xõe^cÃ ¸´ÞO7B~FrØ\<kÅb{T!Ìé	r?kX-YÇS@T)LeaÃ}°¡ùï4ºkïá2¢kEì¬ôfsçË×ÛQìê{o£UÜ§D©l½±±äâqôó¼-â0èÙ¦kvîdàQÎé6°Ò¼©'. Error: 'xõ\x89e^\x01
+SAVED RESULT:
+                                                 URL  Label  URL_Length  \
+0  nobell.it/70ffb52d079109dca5664cce6f317373782/...      1         225   
+1  www.dghjdgf.com/paypal.co.uk/cycgi-bin/webscrc...      1          81   
+2  serviciosbys.com/paypal.cgi.bin.get-into.herf....      1         177   
+3  mail.printakid.com/www.online.americanexpress....      1          60   
+4  thewhiskeydregs.com/wp-content/themes/widescre...      1         116   
+
+   No_of_Dots  No_of_Hyphens  No_of_Digits  Has_HTTPS  No_of_Slashes  \
+0           6              4            58          0             10   
+1           5              2             1          0              4   
+2           7              1            47          0             11   
+3           6              0             0          0              2   
+4           1              1            21          0             10   
+
+   No_of_Underscores  No_of_QuestionMarks  ...  Digit_Ratio  \
+0                  4                    1  ...     0.257778   
+1                  1                    0  ...     0.012346   
+2                  0                    0  ...     0.265537   
+3                  0                    0  ...     0.000000   
+4
+
+--- CELL 49 (code) ---
+# Check missing values after expanded feature extraction
+
+print("Total missing values:", df.isnull().sum().sum())
+
+print("\nColumns containing missing values:")
+print(df.isnull().sum()[df.isnull().sum() > 0])
+
+print("\nRows containing missing values:", df.isnull().any(axis=1).sum())
+SAVED OUTPUT:
+Total missing values: 380
+
+Columns containing missing values:
+Domain_Length               20
+Subdomain_Count             20
+Path_Length                 20
+Query_Length                20
+Fragment_Length             20
+Hostname_Length             20
+Path_Depth                  20
+Number_of_Parameters        20
+Letter_Count                20
+Digit_Ratio                 20
+Special_Character_Count     20
+Suspicious_Keyword_Count    20
+Shortening_Service          20
+Punycode_Indicator          20
+Port_Presence               20
+Double_Slash_Redirect       20
+WWW_Indicator               20
+IP_Address_Indicator        20
+URL_Entropy                 20
+dtype: int64
+
+Rows containing missing values: 20
+
+
+--- CELL 50 (code) ---
+# Remove rows with invalid URL feature values
+
+before = len(df)
+
+df = df.dropna().reset_index(drop=True)
+
+after = len(df)
+
+print("Rows before cleaning:", before)
+print("Rows removed:", before - after)
+print("Rows after cleaning:", after)
+
+print("\nMissing values remaining:", df.isnull().sum().sum())
+print("Duplicate rows remaining:", df.duplicated().sum())
+SAVED OUTPUT:
+Rows before cleaning: 35632
+Rows removed: 20
+Rows after cleaning: 35612
+
+Missing values remaining: 0
+Duplicate rows remaining: 0
+
+
+--- CELL 51 (markdown) ---
+Analyze Feature Correlation
+
+
+--- CELL 52 (code) ---
+# ============================================================
+# FEATURE CORRELATION ANALYSIS
+# ============================================================
+
+import matplotlib.pyplot as plt
+
+# Get only numerical feature columns
+feature_columns = [
+    col for col in df.columns
+    if col not in ["URL", "Label"]
+]
+
+# Calculate correlation with the target
+correlation_with_label = (
+    df[feature_columns + ["Label"]]
+    .corr()["Label"]
+    .drop("Label")
+    .sort_values(key=abs, ascending=False)
+)
+
+print("Feature correlation with Label:")
+display(correlation_with_label.to_frame("Correlation"))
+SAVED OUTPUT:
+Feature correlation with Label:
+
+SAVED RESULT:
+                          Correlation
+Fragment_Length             -0.154721
+Special_Character_Count     -0.145294
+No_of_At                    -0.102727
+URL_Entropy                 -0.074645
+Path_Depth                   0.053745
+No_of_Slashes                0.046245
+No_of_Dots                   0.039946
+Suspicious_Keyword_Count     0.032121
+WWW_Indicator                0.026803
+Path_Length                  0.026631
+Subdomain_Count              0.023446
+No_of_Digits                 0.016497
+Digit_Ratio                  0.013903
+Letter_Count                 0.013869
+Shortening_Service           0.011187
+No_of_Hyphens                0.008863
+Number_of_Parameters         0.008582
+No_of_EqualSigns             0.008344
+URL_Length                  -0.005813
+Double_Slash_Redirect        0.005484
+Query_Length                -0.005065
+Has_HTTPS                    0.004255
+Hostname_Length             -0.003460
+Domain_Length               -0.003460
+No_of_QuestionMarks         -0.002808
+Has_IP                       0.001859
+No_of_Underscores            0.001739
+Port_Presence                0.001431
+Punycode_Indicator           0.001257
+IP_Address_Indicator              NaN
+
+--- CELL 54 (code) ---
+plt.figure(figsize=(10, 8))
+
+correlation_with_label.sort_values().plot(kind="barh")
+
+plt.title("Feature Correlation with Phishing Label")
+plt.xlabel("Correlation")
+plt.ylabel("Feature")
+
+plt.tight_layout()
+plt.show()
+SAVED RESULT:
+<Figure size 1000x800 with 1 Axes>
+
+--- CELL 55 (markdown) ---
+Check for highly correlated features
+
+--- CELL 56 (code) ---
+# Calculate feature-to-feature correlations
+feature_corr = df[feature_columns].corr().abs()
+
+# Get the upper triangle
+upper = feature_corr.where(
+    np.triu(np.ones(feature_corr.shape), k=1).astype(bool)
+)
+
+# Find highly correlated feature pairs
+high_corr_pairs = []
+
+for column in upper.columns:
+    for row in upper.index:
+        value = upper.loc[row, column]
+
+        if pd.notna(value) and value >= 0.90:
+            high_corr_pairs.append(
+                (row, column, value)
+            )
+
+print("Highly correlated feature pairs (>= 0.90):")
+
+for pair in high_corr_pairs:
+    print(
+        f"{pair[0]} <--> {pair[1]} : "
+        f"{pair[2]:.3f}"
+    )
+SAVED OUTPUT:
+Highly correlated feature pairs (>= 0.90):
+Domain_Length <--> Hostname_Length : 1.000
+No_of_EqualSigns <--> Number_of_Parameters : 0.915
+URL_Length <--> Letter_Count : 0.957
+
+
+--- CELL 57 (code) ---
+print(df["IP_Address_Indicator"].value_counts(dropna=False))
+print("\nUnique values:", df["IP_Address_Indicator"].nunique())
+SAVED OUTPUT:
+IP_Address_Indicator
+0.0    35612
+Name: count, dtype: int64
+
+Unique values: 1
+
+
+--- CELL 58 (code) ---
+print(df["Has_IP"].value_counts(dropna=False))
+print("\nUnique values:", df["Has_IP"].nunique())
+SAVED OUTPUT:
+Has_IP
+0    35553
+1       59
+Name: count, dtype: int64
+
+Unique values: 2
+
+
+--- CELL 59 (code) ---
+# ============================================================
+# FINAL FEATURE SET FOR MODEL 2
+# ============================================================
+
+features = [
+    "URL_Length",
+    "No_of_Dots",
+    "No_of_Hyphens",
+    "No_of_Digits",
+    "Has_HTTPS",
+    "No_of_Slashes",
+    "No_of_Underscores",
+    "No_of_QuestionMarks",
+    "No_of_EqualSigns",
+    "No_of_At",
+    "Has_IP",
+
+    "Domain_Length",
+    "Subdomain_Count",
+    "Path_Length",
+    "Query_Length",
+    "Fragment_Length",
+    "Path_Depth",
+    "Digit_Ratio",
+    "Special_Character_Count",
+    "Suspicious_Keyword_Count",
+    "Shortening_Service",
+    "Punycode_Indicator",
+    "Port_Presence",
+    "Double_Slash_Redirect",
+    "WWW_Indicator",
+    "URL_Entropy"
+]
+
+print("Number of final features:", len(features))
+
+for i, feature in enumerate(features, 1):
+    print(f"{i}. {feature}")
+SAVED OUTPUT:
+Number of final features: 26
+1. URL_Length
+2. No_of_Dots
+3. No_of_Hyphens
+4. No_of_Digits
+5. Has_HTTPS
+6. No_of_Slashes
+7. No_of_Underscores
+8. No_of_QuestionMarks
+9. No_of_EqualSigns
+10. No_of_At
+11. Has_IP
+12. Domain_Length
+13. Subdomain_Count
+14. Path_Length
+15. Query_Length
+16. Fragment_Length
+17. Path_Depth
+18. Digit_Ratio
+19. Special_Character_Count
+20. Suspicious_Keyword_Count
+21. Shortening_Service
+22. Punycode_Indicator
+23. Port_Presence
+24. Double_Slash_Redirect
+25. WWW_Indicator
+26. URL_Entropy
+
+
+--- CELL 60 (markdown) ---
+FINAL FEATURE SELECTION
+
+--- CELL 61 (code) ---
+# ============================================================
+# FINAL FEATURE SELECTION
+# ============================================================
+
+features = [
+    "URL_Length",
+    "No_of_Dots",
+    "No_of_Hyphens",
+    "No_of_Digits",
+    "Has_HTTPS",
+    "No_of_Slashes",
+    "No_of_Underscores",
+    "No_of_QuestionMarks",
+    "No_of_EqualSigns",
+    "No_of_At",
+    "Has_IP",
+
+    "Domain_Length",
+    "Subdomain_Count",
+    "Path_Length",
+    "Query_Length",
+    "Fragment_Length",
+    "Path_Depth",
+    "Letter_Count",
+    "Digit_Ratio",
+    "Special_Character_Count",
+    "Suspicious_Keyword_Count",
+    "Shortening_Service",
+    "Punycode_Indicator",
+    "Port_Presence",
+    "Double_Slash_Redirect",
+    "WWW_Indicator",
+    "IP_Address_Indicator",
+    "URL_Entropy"
+]
+
+# Remove the three redundant features
+features.remove("Letter_Count")
+
+# Note:
+# We are also removing Hostname_Length and Number_of_Parameters
+# because they are highly correlated with other features.
+
+features.remove("Hostname_Length") if "Hostname_Length" in features else None
+features.remove("Number_of_Parameters") if "Number_of_Parameters" in features else None
+
+print("Number of final features:", len(features))
+print("\nFinal features:")
+
+for i, feature in enumerate(features, 1):
+    print(f"{i}. {feature}")
+SAVED OUTPUT:
+Number of final features: 27
+
+Final features:
+1. URL_Length
+2. No_of_Dots
+3. No_of_Hyphens
+4. No_of_Digits
+5. Has_HTTPS
+6. No_of_Slashes
+7. No_of_Underscores
+8. No_of_QuestionMarks
+9. No_of_EqualSigns
+10. No_of_At
+11. Has_IP
+12. Domain_Length
+13. Subdomain_Count
+14. Path_Length
+15. Query_Length
+16. Fragment_Length
+17. Path_Depth
+18. Digit_Ratio
+19. Special_Character_Count
+20. Suspicious_Keyword_Count
+21. Shortening_Service
+22. Punycode_Indicator
+23. Port_Presence
+24. Double_Slash_Redirect
+25. WWW_Indicator
+26. IP_Address_Indicator
+27. URL_Entropy
+
+
+--- CELL 63 (code) ---
+X = df[features]
+y = df["Label"]
+
+print("X shape:", X.shape)
+print("y shape:", y.shape)
+SAVED OUTPUT:
+X shape: (35612, 27)
+y shape: (35612,)
+
+
+--- CELL 65 (code) ---
+from sklearn.model_selection import train_test_split
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.20,
+    random_state=42,
+    stratify=y
+)
+
+print("Training samples:", len(X_train))
+print("Testing samples:", len(X_test))
+SAVED OUTPUT:
+Training samples: 28489
+Testing samples: 7123
+
+
+--- CELL 67 (code) ---
+from lightgbm import LGBMClassifier
+
+model2 = LGBMClassifier(
+    random_state=42,
+    n_estimators=200,
+    learning_rate=0.05,
+    num_leaves=31
+)
+
+model2.fit(X_train, y_train)
+
+print("Model 2 training completed successfully.")
+SAVED OUTPUT:
+[LightGBM] [Info] Number of positive: 28430, number of negative: 59
+[LightGBM] [Info] Auto-choosing row-wise multi-threading, the overhead of testing was 0.010200 seconds.
+You can set `force_row_wise=true` to remove the overhead.
+And if memory is not enough, you can set `force_col_wise=true`.
+[LightGBM] [Info] Total Bins 1874
+[LightGBM] [Info] Number of data points in the train set: 28489, number of used features: 25
+[LightGBM] [Info] [binary:BoostFromScore]: pavg=0.997929 -> initscore=6.177663
+[LightGBM] [Info] Start training from score 6.177663
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with positive gain, best gain: -inf
+[LightGBM] [Warning] No further splits with pos
+
+--- CELL 72 (code) ---
+from sklearn.metrics import classification_report, confusion_matrix
+
+print("Classification Report:")
+print(classification_report(y_test, y_pred2))
+SAVED OUTPUT:
+Classification Report:
+              precision    recall  f1-score   support
+
+           0       0.93      0.87      0.90        15
+           1       1.00      1.00      1.00      7108
+
+    accuracy                           1.00      7123
+   macro avg       0.96      0.93      0.95      7123
+weighted avg       1.00      1.00      1.00      7123
+
+
+
+--- CELL 74 (code) ---
+plt.figure(figsize=(6, 5))
+
+sns.heatmap(
+    cm2,
+    annot=True,
+    fmt="d",
+    cmap="Blues"
+)
+
+plt.xlabel("Predicted")
+plt.ylabel("Actual")
+plt.title("Model 2 - Improved LightGBM Confusion Matrix")
+
+plt.show()
+SAVED RESULT:
+<Figure size 600x500 with 2 Axes>
+
+--- CELL 76 (code) ---
+# ============================================================
+# MODEL 2 - FEATURE IMPORTANCE
+# ============================================================
+
+import pandas as pd
+import matplotlib.pyplot as plt
+
+importance_df = pd.DataFrame({
+    "Feature": features,
+    "Importance": model2.feature_importances_
+})
+
+importance_df = importance_df.sort_values(
+    by="Importance",
+    ascending=False
+)
+
+print("Feature Importance:")
+display(importance_df)
+SAVED OUTPUT:
+Feature Importance:
+
+SAVED RESULT:
+                     Feature  Importance
+0                 URL_Length        1059
+18   Special_Character_Count         823
+26               URL_Entropy         812
+11             Domain_Length         480
+5              No_of_Slashes         400
+1                 No_of_Dots         322
+13               Path_Length         242
+7        No_of_QuestionMarks         163
+17               Digit_Ratio         146
+3               No_of_Digits         142
+14              Query_Length         101
+9                   No_of_At          72
+8           No_of_EqualSigns          62
+2              No_of_Hyphens          60
+6          No_of_Underscores          59
+15           Fragment_Length          56
+12           Subdomain_Count          54
+16                Path_Depth          10
+19  Suspicious_Keyword_Count          10
+24             WWW_Indicator           1
+4                  Has_HTTPS           0
+10                    Has_IP           0
+20        Shortening_Service           0
+22             Port_Presence           0
+21        Punycode_Indicator           0
+23     Double_Slash_Redirect           0
+25      IP_Address_Indicator           0
+
+--- CELL 77 (code) ---
+plt.figure(figsize=(10, 8))
+
+top_features = importance_df.head(15).sort_values(
+    "Importance"
+)
+
+plt.barh(
+    top_features["Feature"],
+    top_features["Importance"]
+)
+
+plt.xlabel("Importance")
+plt.ylabel("Feature")
+plt.title("Top 15 Feature Importances - Improved LightGBM")
+
+plt.tight_layout()
+plt.show()
+SAVED RESULT:
+<Figure size 1000x800 with 1 Axes>
+
+--- CELL 78 (code) ---
+print("Number of features in X:", X.shape[1])
+print("Number of features in model:", model2.n_features_in_)
+print("Number of feature names:", len(features))
+SAVED OUTPUT:
+Number of features in X: 27
+Number of features in model: 27
+Number of feature names: 27
+
+
+--- CELL 79 (markdown) ---
+Feature Extraction Pipeline
+
+--- CELL 80 (code) ---
+# ============================================================
+# REAL-TIME URL FEATURE EXTRACTION PIPELINE
+# ============================================================
+
+import re
+import math
+import ipaddress
+from urllib.parse import urlparse
+
+
+def calculate_entropy(text):
+    """Calculate Shannon entropy of a string."""
+
+    if not text:
+        return 0.0
+
+    length = len(text)
+    frequencies = {}
+
+    for char in text:
+        frequencies[char] = frequencies.get(char, 0) + 1
+
+    entropy = 0.0
+
+    for count in frequencies.values():
+        probability = count / length
+        entropy -= probability * math.log2(probability)
+
+    return entropy
+
+
+def extract_url_features(url):
+    """
+    Extract the same 27 features used by the trained model.
+
+    Input:
+        url - URL string
+
+    Output:
+        Dictionary containing the 27 model features
+    """
+
+    # Make sure URL is a string
+    url = str(url).strip()
+
+    # Add scheme if missing
+    parse_url = url
+
+    if not re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*://', parse_url):
+        parse_url = "http://" + parse_url
+
+    try:
+        parsed = urlparse(parse_url)
+
+        hostname = parsed.hostname or ""
+        path = parsed.path or ""
+        query = parsed.query or ""
+        fragment = parsed.fragment or ""
+
+    except Exception:
+        # Return NaN values if URL cannot be parsed
+        return {feature: np.nan for feature in features}
+
+
+    # --------------------------------------------------------
+    # Original URL features
+    # --------------------------------------------------------
+
+    URL_Length = len(url)
+    No_of_Dots = url.count(".")
+    No_of_Hyphens = url.count("-")
+    No_of_Digits = sum(c.isdigit() for c in url)
+
+    Has_HTTPS = int(parse_url.lower().startswith("https://"))
+
+    No_of_Slashes = url.count("/")
+    No_of_Underscores = url.count("_")
+    No_of_QuestionMarks = url.count("?")
+    No_of_EqualSigns = url.count("=")
+    No_of_At = url.count("@")
+
+    # Check whether hostname is an IP address
+    Has_IP = 0
+
+    try:
+        ipaddress.ip_address(hostname)
+        Has_IP = 1
+    except Exception:
+        Has_IP = 0
+
+
+    # --------------------------------------------------------
+    # Additional engineered features
+    # --------------------------------------------------------
+
+    Domain_Length = len(hostname.split(".")[-2]) if "." in hostname else len(hostname)
+
+    Subdomain_Count = max(0, len(hostname.split(".")) - 2)
+
+    Path_Length = len(path)
+
+    Query_Length = len(query)
+
+    Fragment_Length = len(fragment)
+
+    Hostname_Length = len(hostname)
+
+    Path_Depth = len([p for p in path.split("/") if p])
+
+    Number_of_Parameters = len(
+        [p for p in query.split("&") if p]
+    ) if query else 0
+
+    Letter_Count = sum(c.isalpha() for c in url)
+
+    Digit_Ratio = No_of_Digits / URL_Length if URL_Length > 0 else 0
+
+    Special_Character_Count = sum(
+        not c.isalnum() for c in url
+    )
+
+    # --------------------------------------------------------
+    # Suspicious keywords
+    # --------------------------------------------------------
+
+    suspicious_keywords = [
+        "login",
+        "signin",
+        "verify",
+        "verification",
+        "secure",
+        "account",
+        "update",
+        "password",
+        "bank",
+        "paypal",
+        "confirm",
+        "credential",
+        "billing",
+        "wallet",
+        "webscr",
+        "recover",
+        "authentication"
+    ]
+
+    url_lower = url.lower()
+
+    Suspicious_Keyword_
+
+--- CELL 81 (code) ---
+# Test the real-time feature extraction pipeline
+
+test_url = "https://www.google.com/search?q=test"
+
+result = extract_url_features(test_url)
+
+print("Input URL:")
+print(test_url)
+
+print("\nExtracted features:")
+for feature, value in result.items():
+    print(f"{feature}: {value}")
+SAVED OUTPUT:
+Input URL:
+https://www.google.com/search?q=test
+
+Extracted features:
+URL_Length: 36
+No_of_Dots: 2
+No_of_Hyphens: 0
+No_of_Digits: 0
+Has_HTTPS: 1
+No_of_Slashes: 3
+No_of_Underscores: 0
+No_of_QuestionMarks: 1
+No_of_EqualSigns: 1
+No_of_At: 0
+Has_IP: 0
+Domain_Length: 6
+Subdomain_Count: 1
+Path_Length: 7
+Query_Length: 6
+Fragment_Length: 0
+Path_Depth: 1
+Digit_Ratio: 0.0
+Special_Character_Count: 8
+Suspicious_Keyword_Count: 0
+Shortening_Service: 0
+Punycode_Indicator: 0
+Port_Presence: 0
+Double_Slash_Redirect: 0
+WWW_Indicator: 1
+URL_Entropy: 4.065079515030718
+
+
+--- CELL 82 (code) ---
+# Convert extracted features into model-ready format
+
+def prepare_url_for_model(url):
+    feature_dict = extract_url_features(url)
+
+    feature_vector = pd.DataFrame(
+        [feature_dict],
+        columns=features
+    )
+
+    return feature_vector
+
+--- CELL 83 (code) ---
+import pandas as pd
+
+new_url = "https://www.google.com/search?q=test"
+
+new_features = prepare_url_for_model(new_url)
+
+print("Feature vector shape:", new_features.shape)
+
+display(new_features)
+SAVED OUTPUT:
+Feature vector shape: (1, 27)
+
+SAVED RESULT:
+   URL_Length  No_of_Dots  No_of_Hyphens  No_of_Digits  Has_HTTPS  \
+0          36           2              0             0          1   
+
+   No_of_Slashes  No_of_Underscores  No_of_QuestionMarks  No_of_EqualSigns  \
+0              3                  0                    1                 1   
+
+   No_of_At  ...  Digit_Ratio  Special_Character_Count  \
+0         0  ...          0.0                        8   
+
+   Suspicious_Keyword_Count  Shortening_Service  Punycode_Indicator  \
+0                         0                   0                   0   
+
+   Port_Presence  Double_Slash_Redirect  WWW_Indicator  IP_Address_Indicator  \
+0              0                      0              1                   NaN   
+
+   URL_Entropy  
+0      4.06508  
+
+[1 rows x 27 columns]
+
+--- CELL 84 (code) ---
+# Predict a new URL using LightGBM
+
+new_url = "https://www.google.com/search?q=test"
+
+new_features = prepare_url_for_model(new_url)
+
+prediction = model2.predict(new_features)[0]
+
+probability = model2.predict_proba(new_features)[0][1]
+
+print("URL:", new_url)
+print("Prediction:", prediction)
+print("Phishing probability:", probability)
+SAVED OUTPUT:
+URL: https://www.google.com/search?q=test
+Prediction: 1
+Phishing probability: 0.9999999915118335
+
+
+--- CELL 85 (code) ---
+# Final feature list used by LightGBM
+LIGHTGBM_FEATURES = [
+    'URL_Length',
+    'No_of_Dots',
+    'No_of_Hyphens',
+    'No_of_Digits',
+    'Has_HTTPS',
+    'No_of_Slashes',
+    'No_of_Underscores',
+    'No_of_QuestionMarks',
+    'No_of_EqualSigns',
+    'No_of_At',
+    'Has_IP',
+    'Domain_Length',
+    'Subdomain_Count',
+    'Path_Length',
+    'Query_Length',
+    'Fragment_Length',
+    'Hostname_Length',
+    'Path_Depth',
+    'Number_of_Parameters',
+    'Letter_Count',
+    'Digit_Ratio',
+    'Special_Character_Count',
+    'Suspicious_Keyword_Count',
+    'Shortening_Service',
+    'Punycode_Indicator',
+    'Port_Presence',
+    'Double_Slash_Redirect',
+    'WWW_Indicator',
+    'IP_Address_Indicator',
+    'URL_Entropy'
+]
+
+print("Number of LightGBM features:", len(LIGHTGBM_FEATURES))
+SAVED OUTPUT:
+Number of LightGBM features: 30
+
+
+--- CELL 86 (code) ---
+test_features = extract_url_features("https://www.google.com/search?q=test")
+
+print("Extracted features:", len(test_features))
+print(list(test_features.keys()))
+SAVED OUTPUT:
+Extracted features: 26
+['URL_Length', 'No_of_Dots', 'No_of_Hyphens', 'No_of_Digits', 'Has_HTTPS', 'No_of_Slashes', 'No_of_Underscores', 'No_of_QuestionMarks', 'No_of_EqualSigns', 'No_of_At', 'Has_IP', 'Domain_Length', 'Subdomain_Count', 'Path_Length', 'Query_Length', 'Fragment_Length', 'Path_Depth', 'Digit_Ratio', 'Special_Character_Count', 'Suspicious_Keyword_Count', 'Shortening_Service', 'Punycode_Indicator', 'Port_Presence', 'Double_Slash_Redirect', 'WWW_Indicator', 'URL_Entropy']
+
+
+--- CELL 87 (code) ---
+print("Number of features used by LightGBM:",
+      len(model.feature_name_))
+
+print(model.feature_name_)
+SAVED OUTPUT:
+Number of features used by LightGBM: 11
+['URL_Length', 'No_of_Dots', 'No_of_Hyphens', 'No_of_Digits', 'Has_HTTPS', 'No_of_Slashes', 'No_of_Underscores', 'No_of_QuestionMarks', 'No_of_EqualSigns', 'No_of_At', 'Has_IP']
+
+
+--- CELL 88 (code) ---
+LIGHTGBM_FEATURES = [
+    'URL_Length',
+    'No_of_Dots',
+    'No_of_Hyphens',
+    'No_of_Digits',
+    'Has_HTTPS',
+    'No_of_Slashes',
+    'No_of_Underscores',
+    'No_of_QuestionMarks',
+    'No_of_EqualSigns',
+    'No_of_At',
+    'Has_IP'
+]
+
+print("LightGBM expects:", len(LIGHTGBM_FEATURES), "features")
+SAVED OUTPUT:
+LightGBM expects: 11 features
+
+
+--- CELL 89 (code) ---
+# Define the URL for prediction
+url = new_url # Using a pre-defined URL from previous cells
+
+# Extract all available features into a dictionary
+extracted_features_dict = extract_url_features(url)
+
+# Convert the dictionary to a DataFrame
+all_features_df = pd.DataFrame([extracted_features_dict])
+
+# Select only the features used during LightGBM training (the first model with 11 features)
+lgbm_input = all_features_df[LIGHTGBM_FEATURES]
+
+# Make prediction
+prediction = model.predict(lgbm_input)[0]
+probability = model.predict_proba(lgbm_input)[0][1]
+
+print("URL:", url)
+print("Prediction:", prediction)
+print("Phishing probability:", probability)
+SAVED OUTPUT:
+URL: https://www.google.com/search?q=test
+Prediction: 1
+Phishing probability: 0.9999998555609129
+
+
+--- CELL 90 (code) ---
+print("Missing required features:",
+      [f for f in LIGHTGBM_FEATURES if f not in features])
+SAVED OUTPUT:
+Missing required features: []
+
+
+--- CELL 91 (code) ---
+import pandas as pd
+
+# Feature names produced by your extractor
+ALL_FEATURES = [
+    'URL_Length',
+    'No_of_Dots',
+    'No_of_Hyphens',
+    'No_of_Digits',
+    'Has_HTTPS',
+    'No_of_Slashes',
+    'No_of_Underscores',
+    'No_of_QuestionMarks',
+    'No_of_EqualSigns',
+    'No_of_At',
+    'Has_IP',
+    'Domain_Length',
+    'Subdomain_Count',
+    'Path_Length',
+    'Query_Length',
+    'Fragment_Length',
+    'Path_Depth',
+    'Digit_Ratio',
+    'Special_Character_Count',
+    'Suspicious_Keyword_Count',
+    'Shortening_Service',
+    'Punycode_Indicator',
+    'Port_Presence',
+    'Double_Slash_Redirect',
+    'WWW_Indicator',
+    'URL_Entropy'
+]
+
+# Features actually used by your trained LightGBM
+LIGHTGBM_FEATURES = [
+    'URL_Length',
+    'No_of_Dots',
+    'No_of_Hyphens',
+    'No_of_Digits',
+    'Has_HTTPS',
+    'No_of_Slashes',
+    'No_of_Underscores',
+    'No_of_QuestionMarks',
+    'No_of_EqualSigns',
+    'No_of_At',
+    'Has_IP'
+]
+
+# Test URL
+url = "https://www.google.com/search?q=test"
+
+# Extract 26 features
+features = extract_url_features(url)
+
+# Convert list → DataFrame
+features_df = pd.DataFrame([features], columns=ALL_FEATURES)
+
+# Select the 11 features expected by LightGBM
+lgbm_input = features_df[LIGHTGBM_FEATURES]
+
+# Prediction
+prediction = model.predict(lgbm_input)[0]
+probability = model.predict_proba(lgbm_input)[0][1]
+
+print("Extracted features:", len(features))
+print("LightGBM input features:", len(lgbm_input.columns))
+print("URL:", url)
+print("Prediction:", prediction)
+print("Phishing probability:", probability)
+SAVED OUTPUT:
+Extracted features: 26
+LightGBM input features: 11
+URL: https://www.google.com/search?q=test
+Prediction: 1
+Phishing probability: 0.9999998555609129
+
+
+--- CELL 92 (code) ---
+test_urls = [
+    "https://www.google.com",
+    "https://www.wikipedia.org",
+    "http://example.com/login/verify/account"
+]
+
+for url in test_urls:
+
+    features = extract_url_features(url)
+
+    features_df = pd.DataFrame(
+        [features],
+        columns=ALL_FEATURES
+    )
+
+    lgbm_input = features_df[LIGHTGBM_FEATURES]
+
+    prediction = model.predict(lgbm_input)[0]
+    probability = model.predict_proba(lgbm_input)[0][1]
+
+    print("\nURL:", url)
+    print("Prediction:", prediction)
+    print("Phishing probability:", round(probability, 4))
+SAVED OUTPUT:
+
+URL: https://www.google.com
+Prediction: 1
+Phishing probability: 1.0
+
+URL: https://www.wikipedia.org
+Prediction: 1
+Phishing probability: 1.0
+
+URL: http://example.com/login/verify/account
+Prediction: 1
+Phishing probability: 1.0
+
+
+--- CELL 93 (code) ---
+# Save the cleaned feature-engineered dataset
+
+output_file = "phishing_dataset_cleaned_features.csv"
+
+df.to_csv(output_file, index=False)
+
+print("Dataset saved successfully!")
+print("File:", output_file)
+print("Shape:", df.shape)
+SAVED OUTPUT:
+Dataset saved successfully!
+File: phishing_dataset_cleaned_features.csv
+Shape: (35612, 32)
+
+
+--- CELL 94 (code) ---
+print("Shape:", df.shape)
+
+print("\nColumns:")
+print(df.columns.tolist())
+
+print("\nMissing values:", df.isnull().sum().sum())
+
+print("Duplicate rows:", df.duplicated().sum())
+SAVED OUTPUT:
+Shape: (35612, 32)
+
+Columns:
+['URL', 'Label', 'URL_Length', 'No_of_Dots', 'No_of_Hyphens', 'No_of_Digits', 'Has_HTTPS', 'No_of_Slashes', 'No_of_Underscores', 'No_of_QuestionMarks', 'No_of_EqualSigns', 'No_of_At', 'Has_IP', 'Domain_Length', 'Subdomain_Count', 'Path_Length', 'Query_Length', 'Fragment_Length', 'Hostname_Length', 'Path_Depth', 'Number_of_Parameters', 'Letter_Count', 'Digit_Ratio', 'Special_Character_Count', 'Suspicious_Keyword_Count', 'Shortening_Service', 'Punycode_Indicator', 'Port_Presence', 'Double_Slash_Redirect', 'WWW_Indicator', 'IP_Address_Indicator', 'URL_Entropy']
+
+Missing values: 0
+Duplicate rows: 0
+
+
+--- CELL 95 (code) ---
+print(df['Label'].value_counts())
+SAVED OUTPUT:
+Label
+1    35538
+0       74
+Name: count, dtype: int64
+
+
+--- CELL 96 (code) ---
+final_dataset = df.copy()
+
+final_dataset.to_csv(
+    "phishing_dataset_final_cleaned.csv",
+    index=False
+)
+
+print("Final dataset saved!")
+print("Shape:", final_dataset.shape)
+print("Missing values:", final_dataset.isnull().sum().sum())
+print("Duplicates:", final_dataset.duplicated().sum())
+SAVED OUTPUT:
+Final dataset saved!
+Shape: (35612, 32)
+Missing values: 0
+Duplicates: 0
+
+
+--- CELL 97 (markdown) ---
+THREAT INTELLIGENCE FEATURE FRAMEWORK
+
+--- CELL 98 (code) ---
+# Threat Intelligence feature framework
+
+THREAT_INTEL_FEATURES = [
+    "Domain_Age_Days",
+    "WHOIS_Available",
+    "SSL_Valid",
+    "SSL_Days_To_Expiry",
+    "DNS_A_Record",
+    "DNS_MX_Record",
+    "Blacklist_Hit",
+    "Reputation_Score"
+]
+
+print("Threat-intelligence features:")
+for feature in THREAT_INTEL_FEATURES:
+    print("-", feature)
+SAVED OUTPUT:
+Threat-intelligence features:
+- Domain_Age_Days
+- WHOIS_Available
+- SSL_Valid
+- SSL_Days_To_Expiry
+- DNS_A_Record
+- DNS_MX_Record
+- Blacklist_Hit
+- Reputation_Score
+
+
+--- CELL 99 (code) ---
+import whois
+import socket
+import ssl
+import dns.resolver
+
+from urllib.parse import urlparse
+from datetime import datetime, timezone
+
+
+def extract_threat_intel_features(url):
+
+    parsed = urlparse(url)
+    domain = parsed.hostname
+
+    result = {
+        "Domain_Age_Days": None,
+        "WHOIS_Available": 0,
+        "SSL_Valid": 0,
+        "SSL_Days_To_Expiry": None,
+        "DNS_A_Record": 0,
+        "DNS_MX_Record": 0,
+        "Blacklist_Hit": 0,
+        "Reputation_Score": 0.0
+    }
+
+    # ==========================================
+    # 1. WHOIS / DOMAIN AGE
+    # ==========================================
+
+    if domain:
+
+        try:
+            w = whois.whois(domain)
+
+            creation_date = w.creation_date
+
+            if isinstance(creation_date, list):
+                creation_date = creation_date[0]
+
+            if creation_date is not None:
+
+                if creation_date.tzinfo is not None:
+                    creation_date = creation_date.astimezone(
+                        timezone.utc
+                    ).replace(tzinfo=None)
+
+                current_date = datetime.now(
+                    timezone.utc
+                ).replace(tzinfo=None)
+
+                age_days = (
+                    current_date - creation_date
+                ).days
+
+                result["Domain_Age_Days"] = max(
+                    age_days,
+                    0
+                )
+
+                result["WHOIS_Available"] = 1
+
+        except Exception:
+            result["Domain_Age_Days"] = None
+            result["WHOIS_Available"] = 0
+
+
+    # ==========================================
+    # 2. DNS A RECORD
+    # ==========================================
+
+    if domain:
+
+        try:
+            socket.gethostbyname(domain)
+
+            result["DNS_A_Record"] = 1
+
+        except Exception:
+            result["DNS_A_Record"] = 0
+
+
+    # ==========================================
+    # 3. DNS MX RECORD
+    # ==========================================
+
+    if domain:
+
+        try:
+            mx_records = dns.resolver.resolve(
+                domain,
+                "MX",
+                lifetime=5
+            )
+
+            if len(mx_records) > 0:
+                result["DNS_MX_Record"] = 1
+            else:
+                result["DNS_MX_Record"] = 0
+
+        except Exception:
+            result["DNS_MX_Record"] = 0
+
+
+    # ==========================================
+    # 4. SSL CERTIFICATE
+    # ==========================================
+
+    if domain and parsed.scheme == "https":
+
+        try:
+
+            context = ssl.create_default_context()
+
+            with socket.create_connection(
+                (domain, 443),
+                timeout=5
+            ) as sock:
+
+                with context.wrap_socket(
+                    sock,
+                    server_hostname=domain
+                ) as ssock:
+
+                    cert = ssock.getpeercert()
+
+                    result["SSL_Valid"] = 1
+
+                    expiry_string = cert.get(
+                        "notAfter"
+                    )
+
+                    if expiry_string:
+
+                        expiry_date = datetime.strptime(
+                            expiry_string,
+                            "%b %d %H:%M:%S %Y %Z"
+                        )
+
+                        current_utc = datetime.now(
+                            timezone.utc
+                        ).replace(tzinfo=None)
+
+                        days_remaining = (
+                            expiry_da
+
+--- CELL 100 (code) ---
+url = "https://www.google.com"
+
+threat_features = extract_threat_intel_features(url)
+
+print(threat_features)
+SAVED OUTPUT:
+{'Domain_Age_Days': 10618, 'WHOIS_Available': 1, 'SSL_Valid': 1, 'SSL_Days_To_Expiry': 61, 'DNS_A_Record': 1, 'DNS_MX_Record': 0, 'Blacklist_Hit': 0, 'Reputation_Score': 0.0}
+
+
+--- CELL 103 (code) ---
+import whois
+from urllib.parse import urlparse
+from datetime import datetime, timezone
+
+
+def get_domain_age(url):
+    try:
+        domain = urlparse(url).hostname
+
+        if not domain:
+            return None, 0
+
+        w = whois.whois(domain)
+
+        creation_date = w.creation_date
+
+        # Some WHOIS records return a list of dates
+        if isinstance(creation_date, list):
+            creation_date = creation_date[0]
+
+        if creation_date is None:
+            return None, 0
+
+        # Make datetime timezone-naive for calculation
+        if creation_date.tzinfo is not None:
+            creation_date = creation_date.astimezone(
+                timezone.utc
+            ).replace(tzinfo=None)
+
+        current_date = datetime.now(timezone.utc).replace(
+            tzinfo=None
+        )
+
+        age_days = (current_date - creation_date).days
+
+        return max(age_days, 0), 1
+
+    except Exception as e:
+        return None, 0
+
+
+# Test
+url = "https://www.google.com"
+
+domain_age, whois_available = get_domain_age(url)
+
+print("URL:", url)
+print("Domain Age (days):", domain_age)
+print("WHOIS Available:", whois_available)
+SAVED OUTPUT:
+URL: https://www.google.com
+Domain Age (days): 10618
+WHOIS Available: 1
+
+
+--- CELL 104 (code) ---
+url = "https://www.google.com"
+
+threat_features = extract_threat_intel_features(url)
+
+print("URL:", url)
+print("\nThreat Intelligence Features:")
+
+for feature, value in threat_features.items():
+    print(f"{feature}: {value}")
+SAVED OUTPUT:
+URL: https://www.google.com
+
+Threat Intelligence Features:
+Domain_Age_Days: 10618
+WHOIS_Available: 1
+SSL_Valid: 1
+SSL_Days_To_Expiry: 61
+DNS_A_Record: 1
+DNS_MX_Record: 0
+Blacklist_Hit: 0
+Reputation_Score: 0.0
+
+
+--- CELL 107 (code) ---
+url = "https://www.google.com"
+
+threat_features = extract_threat_intel_features(url)
+
+print("URL:", url)
+print("\nThreat Intelligence Features:")
+
+for feature, value in threat_features.items():
+    print(f"{feature}: {value}")
+SAVED OUTPUT:
+URL: https://www.google.com
+
+Threat Intelligence Features:
+Domain_Age_Days: 10618
+WHOIS_Available: 1
+SSL_Valid: 1
+SSL_Days_To_Expiry: 61
+DNS_A_Record: 1
+DNS_MX_Record: 0
+Blacklist_Hit: 0
+Reputation_Score: 0.0
+
+
+--- CELL 108 (code) ---
+THREAT_INTEL_FEATURES = [
+    "Domain_Age_Days",
+    "WHOIS_Available",
+    "SSL_Valid",
+    "SSL_Days_To_Expiry",
+    "DNS_A_Record",
+    "DNS_MX_Record",
+    "Blacklist_Hit",
+    "Reputation_Score"
+]
+
+print("Total threat-intelligence features:",
+      len(THREAT_INTEL_FEATURES))
+SAVED OUTPUT:
+Total threat-intelligence features: 8
+
+
+--- CELL 109 (code) ---
+# All 26 URL-based features
+URL_FEATURES = [
+    'URL_Length',
+    'No_of_Dots',
+    'No_of_Hyphens',
+    'No_of_Digits',
+    'Has_HTTPS',
+    'No_of_Slashes',
+    'No_of_Underscores',
+    'No_of_QuestionMarks',
+    'No_of_EqualSigns',
+    'No_of_At',
+    'Has_IP',
+    'Domain_Length',
+    'Subdomain_Count',
+    'Path_Length',
+    'Query_Length',
+    'Fragment_Length',
+    'Path_Depth',
+    'Digit_Ratio',
+    'Special_Character_Count',
+    'Suspicious_Keyword_Count',
+    'Shortening_Service',
+    'Punycode_Indicator',
+    'Port_Presence',
+    'Double_Slash_Redirect',
+    'WWW_Indicator',
+    'URL_Entropy'
+]
+
+# 8 threat-intelligence features
+THREAT_INTEL_FEATURES = [
+    'Domain_Age_Days',
+    'WHOIS_Available',
+    'SSL_Valid',
+    'SSL_Days_To_Expiry',
+    'DNS_A_Record',
+    'DNS_MX_Record',
+    'Blacklist_Hit',
+    'Reputation_Score'
+]
+
+# Combined feature list
+ALL_REALTIME_FEATURES = URL_FEATURES + THREAT_INTEL_FEATURES
+
+print("URL features:", len(URL_FEATURES))
+print("Threat-intelligence features:", len(THREAT_INTEL_FEATURES))
+print("Total real-time features:", len(ALL_REALTIME_FEATURES))
+SAVED OUTPUT:
+URL features: 26
+Threat-intelligence features: 8
+Total real-time features: 34
+
+
+--- CELL 110 (code) ---
+import pandas as pd
+
+
+def extract_all_realtime_features(url):
+
+    # Extract 26 URL features
+    url_features = extract_url_features(url)
+
+    # Convert URL features to DataFrame
+    url_df = pd.DataFrame(
+        [url_features],
+        columns=URL_FEATURES
+    )
+
+    # Extract 8 threat-intelligence features
+    threat_features = extract_threat_intel_features(url)
+
+    threat_df = pd.DataFrame(
+        [threat_features]
+    )
+
+    # Combine both
+    combined_df = pd.concat(
+        [url_df, threat_df],
+        axis=1
+    )
+
+    return combined_df
+
+--- CELL 111 (code) ---
+url = "https://www.google.com"
+
+realtime_features = extract_all_realtime_features(url)
+
+print("URL:", url)
+print("Total extracted features:",
+      len(realtime_features.columns))
+
+print("\nFeature vector:")
+print(realtime_features.T)
+SAVED OUTPUT:
+URL: https://www.google.com
+Total extracted features: 34
+
+Feature vector:
+                                     0
+URL_Length                   22.000000
+No_of_Dots                    2.000000
+No_of_Hyphens                 0.000000
+No_of_Digits                  0.000000
+Has_HTTPS                     1.000000
+No_of_Slashes                 2.000000
+No_of_Underscores             0.000000
+No_of_QuestionMarks           0.000000
+No_of_EqualSigns              0.000000
+No_of_At                      0.000000
+Has_IP                        0.000000
+Domain_Length                 6.000000
+Subdomain_Count               1.000000
+Path_Length                   0.000000
+Query_Length                  0.000000
+Fragment_Length               0.000000
+Path_Depth                    0.000000
+Digit_Ratio                   0.000000
+Special_Character_Count       5.000000
+Suspicious_Keyword_Count      0.000000
+Shortening_Service            0.000000
+Punycode_Indicator            0.000000
+Port_Presence                 0.000000
+Double_Slash_Redirect         0.000000
+WWW_Indicator                 1.000000
+URL_Entropy                   3.663533
+Domain_Age_Days           10618.000000
+WHOIS_Available               1.00
+
+--- CELL 113 (code) ---
+def extract_final_features(url):
+    """
+    Final Member 1 real-time feature extraction pipeline.
+    Input: URL string
+    Output: 34-feature DataFrame
+    """
+
+    # Extract URL-based features
+    url_features = extract_url_features(url)
+    url_df = pd.DataFrame([url_features], columns=URL_FEATURES)
+
+    # Extract threat-intelligence features
+    threat_features = extract_threat_intel_features(url)
+    threat_df = pd.DataFrame([threat_features])
+
+    # Ensure all threat-intelligence columns exist
+    for feature in THREAT_INTEL_FEATURES:
+        if feature not in threat_df.columns:
+            threat_df[feature] = 0
+
+    # Keep exact feature order
+    threat_df = threat_df[THREAT_INTEL_FEATURES]
+
+    # Combine URL + threat-intelligence features
+    final_df = pd.concat(
+        [url_df.reset_index(drop=True),
+         threat_df.reset_index(drop=True)],
+        axis=1
+    )
+
+    # Convert all features to numeric
+    final_df = final_df.apply(pd.to_numeric, errors="coerce")
+
+    # Replace any unavailable values
+    final_df = final_df.fillna(0)
+
+    return final_df
+
+--- CELL 114 (code) ---
+test_url = "https://www.google.com"
+
+final_features = extract_final_features(test_url)
+
+print("URL:", test_url)
+print("Number of features:", len(final_features.columns))
+print("Missing values:", final_features.isna().sum().sum())
+
+display(final_features.T)
+SAVED OUTPUT:
+URL: https://www.google.com
+Number of features: 34
+Missing values: 0
+
+SAVED RESULT:
+                                     0
+URL_Length                   22.000000
+No_of_Dots                    2.000000
+No_of_Hyphens                 0.000000
+No_of_Digits                  0.000000
+Has_HTTPS                     1.000000
+No_of_Slashes                 2.000000
+No_of_Underscores             0.000000
+No_of_QuestionMarks           0.000000
+No_of_EqualSigns              0.000000
+No_of_At                      0.000000
+Has_IP                        0.000000
+Domain_Length                 6.000000
+Subdomain_Count               1.000000
+Path_Length                   0.000000
+Query_Length                  0.000000
+Fragment_Length               0.000000
+Path_Depth                    0.000000
+Digit_Ratio                   0.000000
+Special_Character_Count       5.000000
+Suspicious_Keyword_Count      0.000000
+Shortening_Service            0.000000
+Punycode_Indicator            0.000000
+Port_Presence                 0.000000
+Double_Slash_Redirect         0.000000
+WWW_Indicator                 1.000000
+URL_Entropy                   3.663533
+Domain_Age_Days           10618.000000
+WHOIS_Available               1.000000
+SSL_Valid                     1.000000
+SSL_Days_To_Expiry           6
+
+--- CELL 115 (code) ---
+test_urls = [
+    "https://www.google.com",
+    "https://www.wikipedia.org",
+    "http://example.com/login/verify/account",
+    "https://www.amazon.com",
+    "https://www.github.com"
+]
+
+for url in test_urls:
+    features = extract_final_features(url)
+
+    print("=" * 70)
+    print("URL:", url)
+    print("Features:", len(features.columns))
+    print("Missing:", features.isna().sum().sum())
+SAVED OUTPUT:
+======================================================================
+URL: https://www.google.com
+Features: 34
+Missing: 0
+======================================================================
+URL: https://www.wikipedia.org
+Features: 34
+Missing: 0
+======================================================================
+URL: http://example.com/login/verify/account
+Features: 34
+Missing: 0
+======================================================================
+URL: https://www.amazon.com
+Features: 34
+Missing: 0
+======================================================================
+URL: https://www.github.com
+Features: 34
+Missing: 0
+
+
+--- CELL 116 (markdown) ---
+FINAL FEATURE ORDER
+
+--- CELL 117 (code) ---
+FINAL_FEATURE_ORDER = URL_FEATURES + THREAT_INTEL_FEATURES
+
+print("Total features:", len(FINAL_FEATURE_ORDER))
+
+for i, feature in enumerate(FINAL_FEATURE_ORDER, start=1):
+    print(f"{i:02d}. {feature}")
+SAVED OUTPUT:
+Total features: 34
+01. URL_Length
+02. No_of_Dots
+03. No_of_Hyphens
+04. No_of_Digits
+05. Has_HTTPS
+06. No_of_Slashes
+07. No_of_Underscores
+08. No_of_QuestionMarks
+09. No_of_EqualSigns
+10. No_of_At
+11. Has_IP
+12. Domain_Length
+13. Subdomain_Count
+14. Path_Length
+15. Query_Length
+16. Fragment_Length
+17. Path_Depth
+18. Digit_Ratio
+19. Special_Character_Count
+20. Suspicious_Keyword_Count
+21. Shortening_Service
+22. Punycode_Indicator
+23. Port_Presence
+24. Double_Slash_Redirect
+25. WWW_Indicator
+26. URL_Entropy
+27. Domain_Age_Days
+28. WHOIS_Available
+29. SSL_Valid
+30. SSL_Days_To_Expiry
+31. DNS_A_Record
+32. DNS_MX_Record
+33. Blacklist_Hit
+34. Reputation_Score
+
+
+--- CELL 118 (code) ---
+def predict_with_lightgbm(url):
+    # Extract all 34 real-time features
+    features_34 = extract_final_features(url)
+
+    # Select only the features used by the existing LightGBM model
+    features_lgbm = features_34[LIGHTGBM_FEATURES]
+
+    # Prediction
+    prediction = model.predict(features_lgbm)[0]
+
+    # Probability of phishing (class 1)
+    probability = model.predict_proba(features_lgbm)[0][1]
+
+    return prediction, probability
+
+--- CELL 119 (code) ---
+test_url = "http://example.com/login/verify/account"
+
+prediction, probability = predict_with_lightgbm(test_url)
+
+print("URL:", test_url)
+print("Prediction:", prediction)
+print("Phishing Probability:", probability)
+SAVED OUTPUT:
+URL: http://example.com/login/verify/account
+Prediction: 1
+Phishing Probability: 0.9999998289563037
+
+
+--- CELL 120 (code) ---
+# Save final cleaned dataset
+final_dataset_path = "phishing_dataset_final_cleaned.csv"
+
+df.to_csv(final_dataset_path, index=False)
+
+print("Final dataset saved successfully!")
+print("File:", final_dataset_path)
+print("Rows:", len(df))
+print("Columns:", len(df.columns))
+print("Missing values:", df.isna().sum().sum())
+print("Duplicate rows:", df.duplicated().sum())
+SAVED OUTPUT:
+Final dataset saved successfully!
+File: phishing_dataset_final_cleaned.csv
+Rows: 35612
+Columns: 32
+Missing values: 0
+Duplicate rows: 0
+
+
+--- CELL 121 (code) ---
+# Verify the saved dataset
+df_final = pd.read_csv(final_dataset_path)
+
+print("Verified dataset shape:", df_final.shape)
+print("Missing values:", df_final.isna().sum().sum())
+print("Duplicate rows:", df_final.duplicated().sum())
+print("\nLabel distribution:")
+print(df_final["Label"].value_counts())
+SAVED OUTPUT:
+Verified dataset shape: (35612, 32)
+Missing values: 0
+Duplicate rows: 0
+
+Label distribution:
+Label
+1    35538
+0       74
+Name: count, dtype: int64
+
+
+--- CELL 122 (markdown) ---
+FINAL_FEATURE_ORDER
+
+--- CELL 123 (code) ---
+# Final common feature definition for the phishing detection system
+
+feature_definitions = [
+    # URL-based features
+    ["URL_Length", "Length of the complete URL", "Numeric", "URL", "Integer"],
+    ["No_of_Dots", "Number of dots in the URL", "Numeric", "URL", "Integer"],
+    ["No_of_Hyphens", "Number of hyphens in the URL", "Numeric", "URL", "Integer"],
+    ["No_of_Digits", "Number of digits in the URL", "Numeric", "URL", "Integer"],
+    ["Has_HTTPS", "Whether the URL uses HTTPS", "Binary", "URL", "0/1"],
+    ["No_of_Slashes", "Number of slash characters in the URL", "Numeric", "URL", "Integer"],
+    ["No_of_Underscores", "Number of underscore characters", "Numeric", "URL", "Integer"],
+    ["No_of_QuestionMarks", "Number of question marks", "Numeric", "URL", "Integer"],
+    ["No_of_EqualSigns", "Number of equal signs", "Numeric", "URL", "Integer"],
+    ["No_of_At", "Number of @ symbols", "Numeric", "URL", "Integer"],
+    ["Has_IP", "Whether the URL contains an IP address instead of a normal domain", "Binary", "URL", "0/1"],
+
+    ["Domain_Length", "Length of the domain name", "Numeric", "URL", "Integer"],
+    ["Subdomain_Count", "Number of subdomains", "Numeric", "URL", "Integer"],
+    ["Path_Length", "Length of the URL path", "Numeric", "URL", "Integer"],
+    ["Query_Length", "Length of the query string", "Numeric", "URL", "Integer"],
+    ["Fragment_Length", "Length of the URL fragment", "Numeric", "URL", "Integer"],
+    ["Path_Depth", "Number of directory levels in the URL path", "Numeric", "URL", "Integer"],
+    ["Digit_Ratio", "Ratio of digits to total URL characters", "Numeric", "URL", "Float"],
+    ["Special_Character_Count", "Number of special characters in the URL", "Numeric", "URL", "Integer"],
+    ["Suspicious_Keyword_Count", "Number of suspicious/phishing-related keywords", "Numeric", "URL", "Integer"],
+    ["Shortening_Service", "Whether a known URL-shortening service is detected", "Binary", "URL", "0/1"],
+    ["Punycode_Indicator", "Whether the domain contains punycode", "Binary", "URL", "0/1"],
+    ["Port_Presence", "Whether a non-standard port is specified", "Binary", "URL", "0/1"],
+    ["Double_Slash_Redirect", "Whether a suspicious double-slash pattern occurs", "Binary", "URL", "0/1"],
+    ["WWW_Indicator", "Whether www is present in the hostname", "Binary", "URL", "0/1"],
+    ["URL_Entropy", "Character entropy of the URL", "Numeric", "URL", "Float"],
+
+    # Threat-intelligence features
+    ["Domain_Age_Days", "Age of the domain in days based on registration information", "Numeric", "WHOIS", "Integer"],
+    ["WHOIS_Available", "Whether WHOIS information could be retrieved", "Binary", "WHOIS", "0/1"],
+    ["SSL_Valid", "Whether the SSL/TLS certificate is currently valid", "Binary", "SSL/TLS", "0/1"],
+    ["SSL_Days_To_Expiry", "Number of days remaining before the SSL/TLS certificate expires", "Numeric", "SSL/TLS", "Integer"],
+    ["DNS_A_Record", "Whether an IPv4 A record can be resolved", "Binary", "DNS", "0/1"],
+    ["DNS_MX_Record", "Whether an MX mail-server record can be resolved", "Binary", "DNS", "0/1"],
+    ["Blacklist_Hit", "Whether the domain is found on a configured blacklist", "Binary", "Blacklist", "0/1"],
+    ["Reputation_Score", "Reputation/risk score obtained from a configured threat-intelligence source", "Numeric", "Reputation", "Float"],
+]
+
+FEATURE_DEFINITION = pd.DataFrame(
+    feature_definitions,
+    columns=[
+        "Feature",
+        "Description",
+        "Type",
+        "Source",
+        "Expe
+SAVED OUTPUT:
+Total features: 34
+
+SAVED RESULT:
+                     Feature  \
+0                 URL_Length   
+1                 No_of_Dots   
+2              No_of_Hyphens   
+3               No_of_Digits   
+4                  Has_HTTPS   
+5              No_of_Slashes   
+6          No_of_Underscores   
+7        No_of_QuestionMarks   
+8           No_of_EqualSigns   
+9                   No_of_At   
+10                    Has_IP   
+11             Domain_Length   
+12           Subdomain_Count   
+13               Path_Length   
+14              Query_Length   
+15           Fragment_Length   
+16                Path_Depth   
+17               Digit_Ratio   
+18   Special_Character_Count   
+19  Suspicious_Keyword_Count   
+20        Shortening_Service   
+21        Punycode_Indicator   
+22             Port_Presence   
+23     Double_Slash_Redirect   
+24             WWW_Indicator   
+25               URL_Entropy   
+26           Domain_Age_Days   
+27           WHOIS_Available   
+28                 SSL_Valid   
+29        SSL_Days_To_Expiry   
+30              DNS_A_Record   
+31             DNS_MX_Record   
+32             Blacklist_Hit   
+33          Reputation_Score   
+
+                                          Description     Type      Source  \
+0
+
+--- CELL 124 (code) ---
+print("Feature count:", len(FEATURE_DEFINITION))
+print("Feature order matches:",
+      FEATURE_DEFINITION["Feature"].tolist() == FINAL_FEATURE_ORDER)
+print("Duplicate feature names:",
+      FEATURE_DEFINITION["Feature"].duplicated().sum())
+SAVED OUTPUT:
+Feature count: 34
+Feature order matches: True
+Duplicate feature names: 0
+
+
+--- CELL 125 (code) ---
+FEATURE_DEFINITION.to_csv(
+    "final_feature_definition.csv",
+    index=False
+)
+
+print("Saved: final_feature_definition.csv")
+SAVED OUTPUT:
+Saved: final_feature_definition.csv
+
+
+--- CELL 132 (code) ---
+# BERT input specification
+
+BERT_INPUT_FORMAT = {
+    "input_source": "Raw URL",
+    "input_type": "Text",
+    "example": "http://example.com/login/verify/account",
+    "preprocessing": "BERT tokenizer",
+    "model_inputs": [
+        "input_ids",
+        "attention_mask"
+    ],
+    "output": "BERT embedding / phishing probability"
+}
+
+print("BERT Input Format")
+print("-----------------")
+
+for key, value in BERT_INPUT_FORMAT.items():
+    print(f"{key}: {value}")
+SAVED OUTPUT:
+BERT Input Format
+-----------------
+input_source: Raw URL
+input_type: Text
+example: http://example.com/login/verify/account
+preprocessing: BERT tokenizer
+model_inputs: ['input_ids', 'attention_mask']
+output: BERT embedding / phishing probability
+
+
+--- CELL 134 (code) ---
+# GNN input specification
+
+GNN_INPUT_FORMAT = {
+    "input_source": "URL",
+    "input_type": "Graph",
+    "nodes": [
+        "URL",
+        "Domain",
+        "Path components"
+    ],
+    "edges": [
+        "URL -> Domain",
+        "URL -> Path",
+        "Path component -> Next path component"
+    ],
+    "node_features": "Can be extended using the finalized URL/threat-intelligence features",
+    "output": "GNN embedding / phishing probability"
+}
+
+print("GNN Input Format")
+print("-----------------")
+
+for key, value in GNN_INPUT_FORMAT.items():
+    print(f"{key}: {value}")
+SAVED OUTPUT:
+GNN Input Format
+-----------------
+input_source: URL
+input_type: Graph
+nodes: ['URL', 'Domain', 'Path components']
+edges: ['URL -> Domain', 'URL -> Path', 'Path component -> Next path component']
+node_features: Can be extended using the finalized URL/threat-intelligence features
+output: GNN embedding / phishing probability
+
+
+--- CELL 136 (markdown) ---
+THREAT INTELLIGENCE FEATURE DEFINITION
+
+--- CELL 137 (code) ---
+# Threat-Intelligence Feature Definition
+
+TI_FEATURE_DEFINITION = [
+    [
+        "Domain_Age_Days",
+        "Number of days since the domain was registered",
+        "WHOIS",
+        "Numeric",
+        "Older/newer domain age signal"
+    ],
+    [
+        "WHOIS_Available",
+        "Indicates whether WHOIS information could be retrieved",
+        "WHOIS",
+        "Binary",
+        "0 or 1"
+    ],
+    [
+        "SSL_Valid",
+        "Indicates whether the SSL/TLS certificate is currently valid",
+        "SSL/TLS",
+        "Binary",
+        "0 or 1"
+    ],
+    [
+        "SSL_Days_To_Expiry",
+        "Number of days remaining before the SSL/TLS certificate expires",
+        "SSL/TLS",
+        "Numeric",
+        "Number of days"
+    ],
+    [
+        "DNS_A_Record",
+        "Indicates whether the domain resolves to an IPv4 address",
+        "DNS",
+        "Binary",
+        "0 or 1"
+    ],
+    [
+        "DNS_MX_Record",
+        "Indicates whether an MX mail-server record exists",
+        "DNS",
+        "Binary",
+        "0 or 1"
+    ],
+    [
+        "Blacklist_Hit",
+        "Indicates whether the domain is found on a configured blacklist",
+        "Blacklist",
+        "Binary",
+        "0 or 1"
+    ],
+    [
+        "Reputation_Score",
+        "Risk/reputation score obtained from a configured threat-intelligence source",
+        "Reputation service",
+        "Numeric",
+        "Source-dependent score"
+    ]
+]
+
+TI_FEATURE_DEFINITION = pd.DataFrame(
+    TI_FEATURE_DEFINITION,
+    columns=[
+        "Feature",
+        "Description",
+        "Source",
+        "Type",
+        "Interpretation"
+    ]
+)
+
+print("Threat-intelligence features:", len(TI_FEATURE_DEFINITION))
+display(TI_FEATURE_DEFINITION)
+SAVED OUTPUT:
+Threat-intelligence features: 8
+
+SAVED RESULT:
+              Feature                                        Description  \
+0     Domain_Age_Days     Number of days since the domain was registered   
+1     WHOIS_Available  Indicates whether WHOIS information could be r...   
+2           SSL_Valid  Indicates whether the SSL/TLS certificate is c...   
+3  SSL_Days_To_Expiry  Number of days remaining before the SSL/TLS ce...   
+4        DNS_A_Record  Indicates whether the domain resolves to an IP...   
+5       DNS_MX_Record  Indicates whether an MX mail-server record exists   
+6       Blacklist_Hit  Indicates whether the domain is found on a con...   
+7    Reputation_Score  Risk/reputation score obtained from a configur...   
+
+               Source     Type                 Interpretation  
+0               WHOIS  Numeric  Older/newer domain age signal  
+1               WHOIS   Binary                         0 or 1  
+2             SSL/TLS   Binary                         0 or 1  
+3             SSL/TLS  Numeric                 Number of days  
+4                 DNS   Binary                         0 or 1  
+5                 DNS   Binary                         0 or 1  
+6           Blacklist   Binary                         0 or 1  
+7  
+
+--- CELL 138 (code) ---
+TI_FEATURE_DEFINITION.to_csv(
+    "TI_feature_definition.csv",
+    index=False
+)
+
+print("Saved: TI_feature_definition.csv")
+SAVED OUTPUT:
+Saved: TI_feature_definition.csv
+
+
+--- CELL 139 (code) ---
+import os
+
+files_to_check = [
+    "phishing_dataset_final_cleaned.csv",
+    "final_feature_definition.csv",
+    "BERT_input_format.json",
+    "GNN_input_format.json",
+    "TI_feature_definition.csv"
+]
+
+for filename in files_to_check:
+    print(
+        f"{filename}:",
+        "FOUND" if os.path.exists(filename) else "NOT FOUND"
+    )
+SAVED OUTPUT:
+phishing_dataset_final_cleaned.csv: FOUND
+final_feature_definition.csv: FOUND
+BERT_input_format.json: FOUND
+GNN_input_format.json: FOUND
+TI_feature_definition.csv: FOUND
+
+
+--- CELL 140 (code) ---
+from google.colab import files
+
+files_to_download = [
+    "phishing_dataset_final_cleaned.csv",
+    "final_feature_definition.csv",
+    "BERT_input_format.json",
+    "GNN_input_format.json",
+    "TI_feature_definition.csv"
+]
+
+for filename in files_to_download:
+    files.download(filename)
+SAVED RESULT:
+<IPython.core.display.Javascript object>
+SAVED RESULT:
+<IPython.core.display.Javascript object>
+SAVED RESULT:
+<IPython.core.display.Javascript object>
+SAVED RESULT:
+<IPython.core.display.Javascript object>
+SAVED RESULT:
+<IPython.core.display.Javascript object>
+SAVED RESULT:
+<IPython.core.display.Javascript object>
+SAVED RESULT:
+<IPython.core.display.Javascript object>
+SAVED RESULT:
+<IPython.core.display.Javascript object>
+SAVED RESULT:
+<IPython.core.display.Javascript object>
+SAVED RESULT:
+<IPython.core.display.Javascript object>
+
+================================================================================
+NOTEBOOK: notebooks\Preprocessed_phishing_site_urls (2).ipynb
+
+--- CELL 3 (code) ---
+df = pd.read_csv("/content/phishing_site_urls.csv")
+df.head()
+SAVED RESULT:
+                                                 URL Label
+0  nobell.it/70ffb52d079109dca5664cce6f317373782/...   bad
+1  www.dghjdgf.com/paypal.co.uk/cycgi-bin/webscrc...   bad
+2  serviciosbys.com/paypal.cgi.bin.get-into.herf....   bad
+3  mail.printakid.com/www.online.americanexpress....   bad
+4  thewhiskeydregs.com/wp-content/themes/widescre...   bad
+
+--- CELL 12 (code) ---
+df = df.dropna()
+
+--- CELL 15 (code) ---
+print("Duplicate rows:", df.duplicated().sum())
+SAVED OUTPUT:
+Duplicate rows: 2514
+
+
+--- CELL 17 (code) ---
+df = df.drop_duplicates()
+
+--- CELL 18 (code) ---
+df.duplicated().sum()
+SAVED RESULT:
+np.int64(0)
+
+--- CELL 20 (markdown) ---
+Check class distribution
+
+--- CELL 21 (code) ---
+df["Label"].value_counts()
+SAVED RESULT:
+Label
+bad     67459
+good    48103
+Name: count, dtype: int64
+
+--- CELL 22 (code) ---
+sns.countplot(x="Label", data=df)
+plt.title("Distribution of Good and Bad URLs")
+plt.show()
+SAVED RESULT:
+<Figure size 640x480 with 1 Axes>
+
+--- CELL 23 (markdown) ---
+Label Encoding
+
+--- CELL 24 (code) ---
+df["Label"] = df["Label"].map({
+    "good": 0,
+    "bad": 1
+})
+
+--- CELL 25 (code) ---
+df["Label"].value_counts()
+SAVED RESULT:
+Label
+1    67459
+0    48103
+Name: count, dtype: int64
+
+--- CELL 26 (code) ---
+df = df.dropna(subset=['Label'])
+df["Label"] = df["Label"].astype(int)
+
+--- CELL 27 (code) ---
+df["Label"].value_counts()
+SAVED RESULT:
+Label
+1    67459
+0    48103
+Name: count, dtype: int64
+
+--- CELL 28 (markdown) ---
+URL Feature Extraction
+
+--- CELL 35 (code) ---
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+from lightgbm import LGBMClassifier
+
+--- CELL 36 (markdown) ---
+Select the features
+
+--- CELL 37 (code) ---
+features = [
+    "URL_Length",
+    "No_of_Dots",
+    "No_of_Hyphens",
+    "No_of_Digits",
+    "Has_HTTPS",
+    "No_of_Slashes",
+    "No_of_Underscores",
+    "No_of_QuestionMarks",
+    "No_of_EqualSigns",
+    "No_of_At",
+    "Has_IP"
+]
+
+X = df[features]
+y = df["Label"]
+
+--- CELL 39 (code) ---
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+--- CELL 41 (code) ---
+model = LGBMClassifier(random_state=42)
+model.fit(X_train, y_train)
+SAVED OUTPUT:
+[LightGBM] [Info] Number of positive: 53948, number of negative: 38501
+[LightGBM] [Info] Auto-choosing row-wise multi-threading, the overhead of testing was 0.037279 seconds.
+You can set `force_row_wise=true` to remove the overhead.
+And if memory is not enough, you can set `force_col_wise=true`.
+[LightGBM] [Info] Total Bins 567
+[LightGBM] [Info] Number of data points in the train set: 92449, number of used features: 11
+[LightGBM] [Info] [binary:BoostFromScore]: pavg=0.583543 -> initscore=0.337336
+[LightGBM] [Info] Start training from score 0.337336
+
+SAVED RESULT:
+LGBMClassifier(random_state=42)
+
+--- CELL 43 (code) ---
+y_pred = model.predict(X_test)
+
+#accuracy
+accuracy = accuracy_score(y_test, y_pred)
+print("Accuracy:", accuracy)
+
+#classification_report
+print("Classification Report:")
+print(classification_report(y_test, y_pred))
+SAVED OUTPUT:
+Accuracy: 0.8187600051918834
+Classification Report:
+              precision    recall  f1-score   support
+
+           0       0.75      0.84      0.79      9602
+           1       0.87      0.81      0.84     13511
+
+    accuracy                           0.82     23113
+   macro avg       0.81      0.82      0.82     23113
+weighted avg       0.82      0.82      0.82     23113
+
+
+
+--- CELL 44 (code) ---
+#confusion_matrix
+
+import seaborn as sns
+import matplotlib.pyplot as plt
+import importlib # Import importlib
+
+# Reload matplotlib.pyplot to ensure plt.xlabel is reset
+importlib.reload(plt)
+
+cm = confusion_matrix(y_test, y_pred)
+
+plt.figure(figsize=(6, 5))
+sns.heatmap(cm, annot = True, fmt = "d", cmap = "Blues")
+plt.xlabel("Predicted")
+plt.ylabel("Actual")
+plt.title("Confusion Matrix")
+plt.show()
+SAVED RESULT:
+<Figure size 600x500 with 2 Axes>
+
+--- CELL 46 (code) ---
+# Dataset Verification
+
+print("Dataset shape:", df.shape)
+
+print("\nNumber of rows:", len(df))
+print("Number of columns:", len(df.columns))
+
+print("\nLabel distribution:")
+print(df["Label"].value_counts())
+
+print("\nLabel distribution (%):")
+print(df["Label"].value_counts(normalize=True) * 100)
+
+print("\nDuplicate rows:", df.duplicated().sum())
+
+print("\nMissing values:")
+print(df.isnull().sum())
+SAVED OUTPUT:
+Dataset shape: (115562, 13)
+
+Number of rows: 115562
+Number of columns: 13
+
+Label distribution:
+Label
+1    67459
+0    48103
+Name: count, dtype: int64
+
+Label distribution (%):
+Label
+1    58.374725
+0    41.625275
+Name: proportion, dtype: float64
+
+Duplicate rows: 0
+
+Missing values:
+URL                    0
+Label                  0
+URL_Length             0
+No_of_Dots             0
+No_of_Hyphens          0
+No_of_Digits           0
+Has_HTTPS              0
+No_of_Slashes          0
+No_of_Underscores      0
+No_of_QuestionMarks    0
+No_of_EqualSigns       0
+No_of_At               0
+Has_IP                 0
+dtype: int64
+
+
+--- CELL 47 (code) ---
+import re
+import math
+from urllib.parse import urlparse
+import pandas as pd # Ensure pandas is imported for pd.Series
+import numpy as np # Ensure numpy is imported for np.nan
+
+# Suspicious words commonly found in phishing URLs
+suspicious_keywords = [
+    "login", "signin", "verify", "verification", "secure",
+    "account", "update", "confirm", "banking", "password",
+    "credential", "wallet", "paypal", "free", "bonus",
+    "recover", "authentication", "authorize"
+]
+
+# Common URL shortening services
+shortening_services = [
+    "bit.ly", "tinyurl.com", "goo.gl", "t.co",
+    "ow.ly", "is.gd", "buff.ly", "adf.ly",
+    "bit.do", "cutt.ly", "shorturl.at"
+]
+
+
+def extract_url_features(url):
+
+    url = str(url)
+
+    # Define default return series in case of error
+    default_features = pd.Series({
+        "Domain_Length": np.nan,
+        "Subdomain_Count": np.nan,
+        "Path_Length": np.nan,
+        "Query_Length": np.nan,
+        "Fragment_Length": np.nan,
+        "Hostname_Length": np.nan,
+        "Path_Depth": np.nan,
+        "Number_of_Parameters": np.nan,
+        "Letter_Count": np.nan,
+        "Digit_Ratio": np.nan,
+        "Special_Character_Count": np.nan,
+        "Suspicious_Keyword_Count": np.nan,
+        "Shortening_Service": np.nan,
+        "Punycode_Indicator": np.nan,
+        "Port_Presence": np.nan,
+        "Double_Slash_Redirect": np.nan,
+        "WWW_Indicator": np.nan,
+        "IP_Address_Indicator": np.nan,
+        "URL_Entropy": np.nan
+    })
+
+    try:
+        # Add scheme if missing so urlparse works properly
+        parsed_url = urlparse(
+            url if re.match(r"^[a-zA-Z]+://", url)
+            else "http://" + url
+        )
+
+        hostname = parsed_url.hostname or ""
+        path = parsed_url.path or ""
+        query = parsed_url.query or ""
+        fragment = parsed_url.fragment or ""
+
+        # --------------------------------------------------------
+        # 1. Basic length features
+        # --------------------------------------------------------
+
+        domain_length = len(hostname)
+
+        path_length = len(path)
+
+        query_length = len(query)
+
+        fragment_length = len(fragment)
+
+        hostname_length = len(hostname)
+
+        # --------------------------------------------------------
+        # 2. Domain / path structure
+        # --------------------------------------------------------
+
+        subdomain_count = max(0, hostname.count(".") - 1)
+
+        path_depth = path.count("/")
+
+        number_of_parameters = (
+            len(query.split("&"))
+            if query else 0
+        )
+
+        # --------------------------------------------------------
+        # 3. Character-based features
+        # --------------------------------------------------------
+
+        letter_count = sum(c.isalpha() for c in url)
+
+        digit_count = sum(c.isdigit() for c in url)
+
+        digit_ratio = (
+            digit_count / len(url)
+            if len(url) > 0 else 0
+        )
+
+        special_character_count = sum(
+            not c.isalnum() for c in url
+        )
+
+        # --------------------------------------------------------
+        # 4. Suspicious URL characteristics
+        # --------------------------------------------------------
+
+        url_lower = url.lower()
+
+        suspicious_keyword_count = sum(
+            keyword in url_lower
+            for keyword in suspicious_keywords
+        )
+
+        shortening_service_indicator = int(
+            any(service in hostname.lower()
+               
+SAVED OUTPUT:
+Warning: URL parsing error encountered for URL: 'RybjUxÙãl5»7ÆE%ÝÔk+h|U+ýk©ìÉ½Æq]âF·õÁ¢w)ëA·ç°{t*m!¦2'. Error: Invalid IPv6 URL. Returning NaN for features.
+Warning: URL parsing error encountered for URL: 'ÐÍ³ÕÙ»®:õGw#9ø£prÝU\On~Àòûu3ÐÒhöØ±Ú9Ìe JÔöw¿'. Error: Port could not be cast to integer value as 'õ\x0fGw'. Returning NaN for features.
+Warning: URL parsing error encountered for URL: 'ÆeF§÷%¶¿Õ½9¿b@Ö¸ÚZE¤ÒC¢ÄÅª2åç-]W³fU¤Jgkz.ø¿nJçåæuøD%@ðûÇùM¹uË'. Error: Invalid IPv6 URL. Returning NaN for features.
+Warning: URL parsing error encountered for URL: 'Ó6¸RTÃu~æÙg0>÷mÖiÓ=;XZ\%êýÜÉfn&\°%7õÉ"ieÖ1ÄÁêFÐò<$cï6t[0ò2"/Æa^2âpù/ýãÇ$E¬R«È²ú[Ì¶p¥qÒ°i°^ò[»³»]±9êdÓS¿Ë]ùþ5j¿»·ªocÂplà7ÊÏJ§¢#3ðDCDõ²çÇGÝ.Vò=¿QB§Ä'`ÊáZÉê ÔîÆm®ÍÝQÓ(z;¹Áê¬âytÖÙ®ëNP²ÜEQ'. Error: Invalid IPv6 URL. Returning NaN for features.
+Warning: URL parsing error encountered for URL: 'oÍÑOwEuÊÚÃß=nËß[j{2%.tñø­½½qx½NºPmx$Aì&ÝIhÂéc¶A9®cì3ßyiÚý~JÍf]$ö M¸°;xÃu0IÅ@xõe^cÃ ¸´ÞO7B~FrØ\<kÅb{T!Ìé	r?kX-YÇS@T)LeaÃ}°¡ùï4ºkïá2¢kEì¬ôfsçË×ÛQìê{o£UÜ§D©l½±±äâqôó¼-â0èÙ¦kvîdàQÎé6°Ò¼©'. Error: 'xõ\x89e^\x01
+SAVED RESULT:
+                                                 URL  Label  URL_Length  \
+0  nobell.it/70ffb52d079109dca5664cce6f317373782/...      1         225   
+1  www.dghjdgf.com/paypal.co.uk/cycgi-bin/webscrc...      1          81   
+2  serviciosbys.com/paypal.cgi.bin.get-into.herf....      1         177   
+3  mail.printakid.com/www.online.americanexpress....      1          60   
+4  thewhiskeydregs.com/wp-content/themes/widescre...      1         116   
+
+   No_of_Dots  No_of_Hyphens  No_of_Digits  Has_HTTPS  No_of_Slashes  \
+0           6              4            58          0             10   
+1           5              2             1          0              4   
+2           7              1            47          0             11   
+3           6              0             0          0              2   
+4           1              1            21          0             10   
+
+   No_of_Underscores  No_of_QuestionMarks  ...  Digit_Ratio  \
+0                  4                    1  ...     0.257778   
+1                  1                    0  ...     0.012346   
+2                  0                    0  ...     0.265537   
+3                  0                    0  ...     0.000000   
+4
+
+--- CELL 48 (code) ---
+# Check missing values after expanded feature extraction
+
+print("Total missing values:", df.isnull().sum().sum())
+
+print("\nColumns containing missing values:")
+print(df.isnull().sum()[df.isnull().sum() > 0])
+
+print("\nRows containing missing values:", df.isnull().any(axis=1).sum())
+SAVED OUTPUT:
+Total missing values: 380
+
+Columns containing missing values:
+Domain_Length               20
+Subdomain_Count             20
+Path_Length                 20
+Query_Length                20
+Fragment_Length             20
+Hostname_Length             20
+Path_Depth                  20
+Number_of_Parameters        20
+Letter_Count                20
+Digit_Ratio                 20
+Special_Character_Count     20
+Suspicious_Keyword_Count    20
+Shortening_Service          20
+Punycode_Indicator          20
+Port_Presence               20
+Double_Slash_Redirect       20
+WWW_Indicator               20
+IP_Address_Indicator        20
+URL_Entropy                 20
+dtype: int64
+
+Rows containing missing values: 20
+
+
+--- CELL 49 (code) ---
+# Remove rows with invalid URL feature values
+
+before = len(df)
+
+df = df.dropna().reset_index(drop=True)
+
+after = len(df)
+
+print("Rows before cleaning:", before)
+print("Rows removed:", before - after)
+print("Rows after cleaning:", after)
+
+print("\nMissing values remaining:", df.isnull().sum().sum())
+print("Duplicate rows remaining:", df.duplicated().sum())
+SAVED OUTPUT:
+Rows before cleaning: 115562
+Rows removed: 20
+Rows after cleaning: 115542
+
+Missing values remaining: 0
+Duplicate rows remaining: 0
+
+
+--- CELL 50 (markdown) ---
+Analyze Feature Correlation
+
+
+--- CELL 51 (code) ---
+# ============================================================
+# FEATURE CORRELATION ANALYSIS
+# ============================================================
+
+import matplotlib.pyplot as plt
+
+# Get only numerical feature columns
+feature_columns = [
+    col for col in df.columns
+    if col not in ["URL", "Label"]
+]
+
+# Calculate correlation with the target
+correlation_with_label = (
+    df[feature_columns + ["Label"]]
+    .corr()["Label"]
+    .drop("Label")
+    .sort_values(key=abs, ascending=False)
+)
+
+print("Feature correlation with Label:")
+display(correlation_with_label.to_frame("Correlation"))
+SAVED OUTPUT:
+Feature correlation with Label:
+
+SAVED RESULT:
+                          Correlation
+WWW_Indicator               -0.440535
+URL_Entropy                  0.399390
+Suspicious_Keyword_Count     0.397494
+URL_Length                   0.366694
+Letter_Count                 0.347122
+Special_Character_Count      0.328638
+No_of_Digits                 0.297019
+No_of_Slashes                0.296143
+No_of_QuestionMarks          0.295746
+Digit_Ratio                  0.272743
+No_of_EqualSigns             0.263135
+Query_Length                 0.253388
+Path_Length                  0.252915
+Number_of_Parameters         0.241121
+Path_Depth                   0.234524
+No_of_Hyphens                0.215801
+Domain_Length                0.189305
+Hostname_Length              0.189305
+No_of_Dots                   0.187001
+No_of_Underscores            0.121226
+No_of_At                     0.072696
+Double_Slash_Redirect        0.064574
+Has_HTTPS                    0.062563
+Has_IP                       0.034846
+IP_Address_Indicator         0.032882
+Subdomain_Count              0.028240
+Shortening_Service          -0.025652
+Punycode_Indicator           0.016099
+Fragment_Length              0.007665
+Port_Presence                0.005741
+
+--- CELL 53 (code) ---
+plt.figure(figsize=(10, 8))
+
+correlation_with_label.sort_values().plot(kind="barh")
+
+plt.title("Feature Correlation with Phishing Label")
+plt.xlabel("Correlation")
+plt.ylabel("Feature")
+
+plt.tight_layout()
+plt.show()
+SAVED RESULT:
+<Figure size 1000x800 with 1 Axes>
+
+--- CELL 54 (markdown) ---
+Check for highly correlated features
+
+--- CELL 55 (code) ---
+# Calculate feature-to-feature correlations
+feature_corr = df[feature_columns].corr().abs()
+
+# Get the upper triangle
+upper = feature_corr.where(
+    np.triu(np.ones(feature_corr.shape), k=1).astype(bool)
+)
+
+# Find highly correlated feature pairs
+high_corr_pairs = []
+
+for column in upper.columns:
+    for row in upper.index:
+        value = upper.loc[row, column]
+
+        if pd.notna(value) and value >= 0.90:
+            high_corr_pairs.append(
+                (row, column, value)
+            )
+
+print("Highly correlated feature pairs (>= 0.90):")
+
+for pair in high_corr_pairs:
+    print(
+        f"{pair[0]} <--> {pair[1]} : "
+        f"{pair[2]:.3f}"
+    )
+SAVED OUTPUT:
+Highly correlated feature pairs (>= 0.90):
+Domain_Length <--> Hostname_Length : 1.000
+No_of_EqualSigns <--> Number_of_Parameters : 0.915
+URL_Length <--> Letter_Count : 0.972
+
+
+--- CELL 56 (code) ---
+print(df["IP_Address_Indicator"].value_counts(dropna=False))
+print("\nUnique values:", df["IP_Address_Indicator"].nunique())
+SAVED OUTPUT:
+IP_Address_Indicator
+0.0    115367
+1.0       175
+Name: count, dtype: int64
+
+Unique values: 2
+
+
+--- CELL 57 (code) ---
+print(df["Has_IP"].value_counts(dropna=False))
+print("\nUnique values:", df["Has_IP"].nunique())
+SAVED OUTPUT:
+Has_IP
+0    115116
+1       426
+Name: count, dtype: int64
+
+Unique values: 2
+
+
+--- CELL 58 (code) ---
+# ============================================================
+# FINAL FEATURE SET FOR MODEL 2
+# ============================================================
+
+features = [
+    "URL_Length",
+    "No_of_Dots",
+    "No_of_Hyphens",
+    "No_of_Digits",
+    "Has_HTTPS",
+    "No_of_Slashes",
+    "No_of_Underscores",
+    "No_of_QuestionMarks",
+    "No_of_EqualSigns",
+    "No_of_At",
+    "Has_IP",
+
+    "Domain_Length",
+    "Subdomain_Count",
+    "Path_Length",
+    "Query_Length",
+    "Fragment_Length",
+    "Path_Depth",
+    "Digit_Ratio",
+    "Special_Character_Count",
+    "Suspicious_Keyword_Count",
+    "Shortening_Service",
+    "Punycode_Indicator",
+    "Port_Presence",
+    "Double_Slash_Redirect",
+    "WWW_Indicator",
+    "URL_Entropy"
+]
+
+print("Number of final features:", len(features))
+
+for i, feature in enumerate(features, 1):
+    print(f"{i}. {feature}")
+SAVED OUTPUT:
+Number of final features: 26
+1. URL_Length
+2. No_of_Dots
+3. No_of_Hyphens
+4. No_of_Digits
+5. Has_HTTPS
+6. No_of_Slashes
+7. No_of_Underscores
+8. No_of_QuestionMarks
+9. No_of_EqualSigns
+10. No_of_At
+11. Has_IP
+12. Domain_Length
+13. Subdomain_Count
+14. Path_Length
+15. Query_Length
+16. Fragment_Length
+17. Path_Depth
+18. Digit_Ratio
+19. Special_Character_Count
+20. Suspicious_Keyword_Count
+21. Shortening_Service
+22. Punycode_Indicator
+23. Port_Presence
+24. Double_Slash_Redirect
+25. WWW_Indicator
+26. URL_Entropy
+
+
+--- CELL 59 (markdown) ---
+FINAL FEATURE SELECTION
+
+--- CELL 60 (code) ---
+# ============================================================
+# FINAL FEATURE SELECTION
+# ============================================================
+
+features = [
+    "URL_Length",
+    "No_of_Dots",
+    "No_of_Hyphens",
+    "No_of_Digits",
+    "Has_HTTPS",
+    "No_of_Slashes",
+    "No_of_Underscores",
+    "No_of_QuestionMarks",
+    "No_of_EqualSigns",
+    "No_of_At",
+    "Has_IP",
+
+    "Domain_Length",
+    "Subdomain_Count",
+    "Path_Length",
+    "Query_Length",
+    "Fragment_Length",
+    "Path_Depth",
+    "Letter_Count",
+    "Digit_Ratio",
+    "Special_Character_Count",
+    "Suspicious_Keyword_Count",
+    "Shortening_Service",
+    "Punycode_Indicator",
+    "Port_Presence",
+    "Double_Slash_Redirect",
+    "WWW_Indicator",
+    "IP_Address_Indicator",
+    "URL_Entropy"
+]
+
+# Remove the three redundant features
+features.remove("Letter_Count")
+
+# Note:
+# We are also removing Hostname_Length and Number_of_Parameters
+# because they are highly correlated with other features.
+
+features.remove("Hostname_Length") if "Hostname_Length" in features else None
+features.remove("Number_of_Parameters") if "Number_of_Parameters" in features else None
+
+print("Number of final features:", len(features))
+print("\nFinal features:")
+
+for i, feature in enumerate(features, 1):
+    print(f"{i}. {feature}")
+SAVED OUTPUT:
+Number of final features: 27
+
+Final features:
+1. URL_Length
+2. No_of_Dots
+3. No_of_Hyphens
+4. No_of_Digits
+5. Has_HTTPS
+6. No_of_Slashes
+7. No_of_Underscores
+8. No_of_QuestionMarks
+9. No_of_EqualSigns
+10. No_of_At
+11. Has_IP
+12. Domain_Length
+13. Subdomain_Count
+14. Path_Length
+15. Query_Length
+16. Fragment_Length
+17. Path_Depth
+18. Digit_Ratio
+19. Special_Character_Count
+20. Suspicious_Keyword_Count
+21. Shortening_Service
+22. Punycode_Indicator
+23. Port_Presence
+24. Double_Slash_Redirect
+25. WWW_Indicator
+26. IP_Address_Indicator
+27. URL_Entropy
+
+
+--- CELL 62 (code) ---
+X = df[features]
+y = df["Label"]
+
+print("X shape:", X.shape)
+print("y shape:", y.shape)
+SAVED OUTPUT:
+X shape: (115542, 27)
+y shape: (115542,)
+
+
+--- CELL 64 (code) ---
+from sklearn.model_selection import train_test_split
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.20,
+    random_state=42,
+    stratify=y
+)
+
+print("Training samples:", len(X_train))
+print("Testing samples:", len(X_test))
+SAVED OUTPUT:
+Training samples: 92433
+Testing samples: 23109
+
+
+--- CELL 66 (code) ---
+from lightgbm import LGBMClassifier
+
+model2 = LGBMClassifier(
+    random_state=42,
+    n_estimators=200,
+    learning_rate=0.05,
+    num_leaves=31
+)
+
+model2.fit(X_train, y_train)
+
+print("Model 2 training completed successfully.")
+SAVED OUTPUT:
+[LightGBM] [Info] Number of positive: 53967, number of negative: 38466
+[LightGBM] [Info] Auto-choosing row-wise multi-threading, the overhead of testing was 0.021499 seconds.
+You can set `force_row_wise=true` to remove the overhead.
+And if memory is not enough, you can set `force_col_wise=true`.
+[LightGBM] [Info] Total Bins 1984
+[LightGBM] [Info] Number of data points in the train set: 92433, number of used features: 27
+[LightGBM] [Info] [binary:BoostFromScore]: pavg=0.583850 -> initscore=0.338598
+[LightGBM] [Info] Start training from score 0.338598
+Model 2 training completed successfully.
+
+
+--- CELL 71 (code) ---
+from sklearn.metrics import classification_report, confusion_matrix
+
+print("Classification Report:")
+print(classification_report(y_test, y_pred2))
+SAVED OUTPUT:
+Classification Report:
+              precision    recall  f1-score   support
+
+           0       0.88      0.90      0.89      9617
+           1       0.93      0.91      0.92     13492
+
+    accuracy                           0.91     23109
+   macro avg       0.90      0.91      0.90     23109
+weighted avg       0.91      0.91      0.91     23109
+
+
+
+--- CELL 73 (code) ---
+plt.figure(figsize=(6, 5))
+
+sns.heatmap(
+    cm2,
+    annot=True,
+    fmt="d",
+    cmap="Blues"
+)
+
+plt.xlabel("Predicted")
+plt.ylabel("Actual")
+plt.title("Model 2 - Improved LightGBM Confusion Matrix")
+
+plt.show()
+SAVED RESULT:
+<Figure size 600x500 with 2 Axes>
+
+--- CELL 75 (code) ---
+# ============================================================
+# MODEL 2 - FEATURE IMPORTANCE
+# ============================================================
+
+import pandas as pd
+import matplotlib.pyplot as plt
+
+importance_df = pd.DataFrame({
+    "Feature": features,
+    "Importance": model2.feature_importances_
+})
+
+importance_df = importance_df.sort_values(
+    by="Importance",
+    ascending=False
+)
+
+print("Feature Importance:")
+display(importance_df)
+SAVED OUTPUT:
+Feature Importance:
+
+SAVED RESULT:
+                     Feature  Importance
+11             Domain_Length         605
+13               Path_Length         594
+17               Digit_Ratio         455
+3               No_of_Digits         438
+12           Subdomain_Count         434
+1                 No_of_Dots         430
+18   Special_Character_Count         334
+26               URL_Entropy         332
+0                 URL_Length         322
+5              No_of_Slashes         313
+16                Path_Depth         274
+19  Suspicious_Keyword_Count         248
+2              No_of_Hyphens         222
+24             WWW_Indicator         211
+14              Query_Length         160
+8           No_of_EqualSigns          96
+6          No_of_Underscores          96
+7        No_of_QuestionMarks          88
+23     Double_Slash_Redirect          85
+20        Shortening_Service          71
+9                   No_of_At          46
+15           Fragment_Length          44
+10                    Has_IP          37
+25      IP_Address_Indicator          36
+4                  Has_HTTPS          18
+21        Punycode_Indicator           9
+22             Port_Presence           2
+
+--- CELL 76 (code) ---
+plt.figure(figsize=(10, 8))
+
+top_features = importance_df.head(15).sort_values(
+    "Importance"
+)
+
+plt.barh(
+    top_features["Feature"],
+    top_features["Importance"]
+)
+
+plt.xlabel("Importance")
+plt.ylabel("Feature")
+plt.title("Top 15 Feature Importances - Improved LightGBM")
+
+plt.tight_layout()
+plt.show()
+SAVED RESULT:
+<Figure size 1000x800 with 1 Axes>
+
+--- CELL 77 (code) ---
+print("Number of features in X:", X.shape[1])
+print("Number of features in model:", model2.n_features_in_)
+print("Number of feature names:", len(features))
+SAVED OUTPUT:
+Number of features in X: 27
+Number of features in model: 27
+Number of feature names: 27
+
+
+--- CELL 78 (markdown) ---
+Feature Extraction Pipeline
+
+--- CELL 79 (code) ---
+# ============================================================
+# REAL-TIME URL FEATURE EXTRACTION PIPELINE
+# ============================================================
+
+import re
+import math
+import ipaddress
+from urllib.parse import urlparse
+
+
+def calculate_entropy(text):
+    """Calculate Shannon entropy of a string."""
+
+    if not text:
+        return 0.0
+
+    length = len(text)
+    frequencies = {}
+
+    for char in text:
+        frequencies[char] = frequencies.get(char, 0) + 1
+
+    entropy = 0.0
+
+    for count in frequencies.values():
+        probability = count / length
+        entropy -= probability * math.log2(probability)
+
+    return entropy
+
+
+def extract_url_features(url):
+    """
+    Extract the same 27 features used by the trained model.
+
+    Input:
+        url - URL string
+
+    Output:
+        Dictionary containing the 27 model features
+    """
+
+    # Make sure URL is a string
+    url = str(url).strip()
+
+    # Add scheme if missing
+    parse_url = url
+
+    if not re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*://', parse_url):
+        parse_url = "http://" + parse_url
+
+    try:
+        parsed = urlparse(parse_url)
+
+        hostname = parsed.hostname or ""
+        path = parsed.path or ""
+        query = parsed.query or ""
+        fragment = parsed.fragment or ""
+
+    except Exception:
+        # Return NaN values if URL cannot be parsed
+        return {feature: np.nan for feature in features}
+
+
+    # --------------------------------------------------------
+    # Original URL features
+    # --------------------------------------------------------
+
+    URL_Length = len(url)
+    No_of_Dots = url.count(".")
+    No_of_Hyphens = url.count("-")
+    No_of_Digits = sum(c.isdigit() for c in url)
+
+    Has_HTTPS = int(parse_url.lower().startswith("https://"))
+
+    No_of_Slashes = url.count("/")
+    No_of_Underscores = url.count("_")
+    No_of_QuestionMarks = url.count("?")
+    No_of_EqualSigns = url.count("=")
+    No_of_At = url.count("@")
+
+    # Check whether hostname is an IP address
+    Has_IP = 0
+
+    try:
+        ipaddress.ip_address(hostname)
+        Has_IP = 1
+    except Exception:
+        Has_IP = 0
+
+
+    # --------------------------------------------------------
+    # Additional engineered features
+    # --------------------------------------------------------
+
+    Domain_Length = len(hostname.split(".")[-2]) if "." in hostname else len(hostname)
+
+    Subdomain_Count = max(0, len(hostname.split(".")) - 2)
+
+    Path_Length = len(path)
+
+    Query_Length = len(query)
+
+    Fragment_Length = len(fragment)
+
+    Hostname_Length = len(hostname)
+
+    Path_Depth = len([p for p in path.split("/") if p])
+
+    Number_of_Parameters = len(
+        [p for p in query.split("&") if p]
+    ) if query else 0
+
+    Letter_Count = sum(c.isalpha() for c in url)
+
+    Digit_Ratio = No_of_Digits / URL_Length if URL_Length > 0 else 0
+
+    Special_Character_Count = sum(
+        not c.isalnum() for c in url
+    )
+
+    # --------------------------------------------------------
+    # Suspicious keywords
+    # --------------------------------------------------------
+
+    suspicious_keywords = [
+        "login",
+        "signin",
+        "verify",
+        "verification",
+        "secure",
+        "account",
+        "update",
+        "password",
+        "bank",
+        "paypal",
+        "confirm",
+        "credential",
+        "billing",
+        "wallet",
+        "webscr",
+        "recover",
+        "authentication"
+    ]
+
+    url_lower = url.lower()
+
+    Suspicious_Keyword_
+
+--- CELL 80 (code) ---
+# Test the real-time feature extraction pipeline
+
+test_url = "https://www.google.com/search?q=test"
+
+result = extract_url_features(test_url)
+
+print("Input URL:")
+print(test_url)
+
+print("\nExtracted features:")
+for feature, value in result.items():
+    print(f"{feature}: {value}")
+SAVED OUTPUT:
+Input URL:
+https://www.google.com/search?q=test
+
+Extracted features:
+URL_Length: 36
+No_of_Dots: 2
+No_of_Hyphens: 0
+No_of_Digits: 0
+Has_HTTPS: 1
+No_of_Slashes: 3
+No_of_Underscores: 0
+No_of_QuestionMarks: 1
+No_of_EqualSigns: 1
+No_of_At: 0
+Has_IP: 0
+Domain_Length: 6
+Subdomain_Count: 1
+Path_Length: 7
+Query_Length: 6
+Fragment_Length: 0
+Path_Depth: 1
+Digit_Ratio: 0.0
+Special_Character_Count: 8
+Suspicious_Keyword_Count: 0
+Shortening_Service: 0
+Punycode_Indicator: 0
+Port_Presence: 0
+Double_Slash_Redirect: 0
+WWW_Indicator: 1
+URL_Entropy: 4.065079515030718
+
+
+--- CELL 81 (code) ---
+# Convert extracted features into model-ready format
+
+def prepare_url_for_model(url):
+    feature_dict = extract_url_features(url)
+
+    feature_vector = pd.DataFrame(
+        [feature_dict],
+        columns=features
+    )
+
+    return feature_vector
+
+--- CELL 82 (code) ---
+import pandas as pd
+
+new_url = "https://www.google.com/search?q=test"
+
+new_features = prepare_url_for_model(new_url)
+
+print("Feature vector shape:", new_features.shape)
+
+display(new_features)
+SAVED OUTPUT:
+Feature vector shape: (1, 27)
+
+SAVED RESULT:
+   URL_Length  No_of_Dots  No_of_Hyphens  No_of_Digits  Has_HTTPS  \
+0          36           2              0             0          1   
+
+   No_of_Slashes  No_of_Underscores  No_of_QuestionMarks  No_of_EqualSigns  \
+0              3                  0                    1                 1   
+
+   No_of_At  ...  Digit_Ratio  Special_Character_Count  \
+0         0  ...          0.0                        8   
+
+   Suspicious_Keyword_Count  Shortening_Service  Punycode_Indicator  \
+0                         0                   0                   0   
+
+   Port_Presence  Double_Slash_Redirect  WWW_Indicator  IP_Address_Indicator  \
+0              0                      0              1                   NaN   
+
+   URL_Entropy  
+0      4.06508  
+
+[1 rows x 27 columns]
+
+--- CELL 83 (code) ---
+# Predict a new URL using LightGBM
+
+new_url = "https://www.google.com/search?q=test"
+
+new_features = prepare_url_for_model(new_url)
+
+prediction = model2.predict(new_features)[0]
+
+probability = model2.predict_proba(new_features)[0][1]
+
+print("URL:", new_url)
+print("Prediction:", prediction)
+print("Phishing probability:", probability)
+SAVED OUTPUT:
+URL: https://www.google.com/search?q=test
+Prediction: 0
+Phishing probability: 0.4323701932605605
+
+
+--- CELL 84 (code) ---
+# Final feature list used by LightGBM
+LIGHTGBM_FEATURES = [
+    'URL_Length',
+    'No_of_Dots',
+    'No_of_Hyphens',
+    'No_of_Digits',
+    'Has_HTTPS',
+    'No_of_Slashes',
+    'No_of_Underscores',
+    'No_of_QuestionMarks',
+    'No_of_EqualSigns',
+    'No_of_At',
+    'Has_IP',
+    'Domain_Length',
+    'Subdomain_Count',
+    'Path_Length',
+    'Query_Length',
+    'Fragment_Length',
+    'Hostname_Length',
+    'Path_Depth',
+    'Number_of_Parameters',
+    'Letter_Count',
+    'Digit_Ratio',
+    'Special_Character_Count',
+    'Suspicious_Keyword_Count',
+    'Shortening_Service',
+    'Punycode_Indicator',
+    'Port_Presence',
+    'Double_Slash_Redirect',
+    'WWW_Indicator',
+    'IP_Address_Indicator',
+    'URL_Entropy'
+]
+
+print("Number of LightGBM features:", len(LIGHTGBM_FEATURES))
+SAVED OUTPUT:
+Number of LightGBM features: 30
+
+
+--- CELL 85 (code) ---
+test_features = extract_url_features("https://www.google.com/search?q=test")
+
+print("Extracted features:", len(test_features))
+print(list(test_features.keys()))
+SAVED OUTPUT:
+Extracted features: 26
+['URL_Length', 'No_of_Dots', 'No_of_Hyphens', 'No_of_Digits', 'Has_HTTPS', 'No_of_Slashes', 'No_of_Underscores', 'No_of_QuestionMarks', 'No_of_EqualSigns', 'No_of_At', 'Has_IP', 'Domain_Length', 'Subdomain_Count', 'Path_Length', 'Query_Length', 'Fragment_Length', 'Path_Depth', 'Digit_Ratio', 'Special_Character_Count', 'Suspicious_Keyword_Count', 'Shortening_Service', 'Punycode_Indicator', 'Port_Presence', 'Double_Slash_Redirect', 'WWW_Indicator', 'URL_Entropy']
+
+
+--- CELL 86 (code) ---
+print("Number of features used by LightGBM:",
+      len(model.feature_name_))
+
+print(model.feature_name_)
+SAVED OUTPUT:
+Number of features used by LightGBM: 11
+['URL_Length', 'No_of_Dots', 'No_of_Hyphens', 'No_of_Digits', 'Has_HTTPS', 'No_of_Slashes', 'No_of_Underscores', 'No_of_QuestionMarks', 'No_of_EqualSigns', 'No_of_At', 'Has_IP']
+
+
+--- CELL 87 (code) ---
+LIGHTGBM_FEATURES = [
+    'URL_Length',
+    'No_of_Dots',
+    'No_of_Hyphens',
+    'No_of_Digits',
+    'Has_HTTPS',
+    'No_of_Slashes',
+    'No_of_Underscores',
+    'No_of_QuestionMarks',
+    'No_of_EqualSigns',
+    'No_of_At',
+    'Has_IP'
+]
+
+print("LightGBM expects:", len(LIGHTGBM_FEATURES), "features")
+SAVED OUTPUT:
+LightGBM expects: 11 features
+
+
+--- CELL 88 (code) ---
+# Define the URL for prediction
+url = new_url # Using a pre-defined URL from previous cells
+
+# Extract all available features into a dictionary
+extracted_features_dict = extract_url_features(url)
+
+# Convert the dictionary to a DataFrame
+all_features_df = pd.DataFrame([extracted_features_dict])
+
+# Select only the features used during LightGBM training (the first model with 11 features)
+lgbm_input = all_features_df[LIGHTGBM_FEATURES]
+
+# Make prediction
+prediction = model.predict(lgbm_input)[0]
+probability = model.predict_proba(lgbm_input)[0][1]
+
+print("URL:", url)
+print("Prediction:", prediction)
+print("Phishing probability:", probability)
+SAVED OUTPUT:
+URL: https://www.google.com/search?q=test
+Prediction: 1
+Phishing probability: 0.7676232197005416
+
+
+--- CELL 89 (code) ---
+print("Missing required features:",
+      [f for f in LIGHTGBM_FEATURES if f not in features])
+SAVED OUTPUT:
+Missing required features: []
+
+
+--- CELL 90 (code) ---
+import pandas as pd
+
+# Feature names produced by your extractor
+ALL_FEATURES = [
+    'URL_Length',
+    'No_of_Dots',
+    'No_of_Hyphens',
+    'No_of_Digits',
+    'Has_HTTPS',
+    'No_of_Slashes',
+    'No_of_Underscores',
+    'No_of_QuestionMarks',
+    'No_of_EqualSigns',
+    'No_of_At',
+    'Has_IP',
+    'Domain_Length',
+    'Subdomain_Count',
+    'Path_Length',
+    'Query_Length',
+    'Fragment_Length',
+    'Path_Depth',
+    'Digit_Ratio',
+    'Special_Character_Count',
+    'Suspicious_Keyword_Count',
+    'Shortening_Service',
+    'Punycode_Indicator',
+    'Port_Presence',
+    'Double_Slash_Redirect',
+    'WWW_Indicator',
+    'URL_Entropy'
+]
+
+# Features actually used by your trained LightGBM
+LIGHTGBM_FEATURES = [
+    'URL_Length',
+    'No_of_Dots',
+    'No_of_Hyphens',
+    'No_of_Digits',
+    'Has_HTTPS',
+    'No_of_Slashes',
+    'No_of_Underscores',
+    'No_of_QuestionMarks',
+    'No_of_EqualSigns',
+    'No_of_At',
+    'Has_IP'
+]
+
+# Test URL
+url = "https://www.google.com/search?q=test"
+
+# Extract 26 features
+features = extract_url_features(url)
+
+# Convert list → DataFrame
+features_df = pd.DataFrame([features], columns=ALL_FEATURES)
+
+# Select the 11 features expected by LightGBM
+lgbm_input = features_df[LIGHTGBM_FEATURES]
+
+# Prediction
+prediction = model.predict(lgbm_input)[0]
+probability = model.predict_proba(lgbm_input)[0][1]
+
+print("Extracted features:", len(features))
+print("LightGBM input features:", len(lgbm_input.columns))
+print("URL:", url)
+print("Prediction:", prediction)
+print("Phishing probability:", probability)
+SAVED OUTPUT:
+Extracted features: 26
+LightGBM input features: 11
+URL: https://www.google.com/search?q=test
+Prediction: 1
+Phishing probability: 0.7676232197005416
+
+
+--- CELL 91 (code) ---
+test_urls = [
+    "https://www.google.com",
+    "https://www.wikipedia.org",
+    "http://example.com/login/verify/account"
+]
+
+for url in test_urls:
+
+    features = extract_url_features(url)
+
+    features_df = pd.DataFrame(
+        [features],
+        columns=ALL_FEATURES
+    )
+
+    lgbm_input = features_df[LIGHTGBM_FEATURES]
+
+    prediction = model.predict(lgbm_input)[0]
+    probability = model.predict_proba(lgbm_input)[0][1]
+
+    print("\nURL:", url)
+    print("Prediction:", prediction)
+    print("Phishing probability:", round(probability, 4))
+SAVED OUTPUT:
+
+URL: https://www.google.com
+Prediction: 0
+Phishing probability: 0.4539
+
+URL: https://www.wikipedia.org
+Prediction: 0
+Phishing probability: 0.4896
+
+URL: http://example.com/login/verify/account
+Prediction: 1
+Phishing probability: 0.9447
+
+
+--- CELL 92 (code) ---
+# Save the cleaned feature-engineered dataset
+
+output_file = "phishing_dataset_cleaned_features.csv"
+
+df.to_csv(output_file, index=False)
+
+print("Dataset saved successfully!")
+print("File:", output_file)
+print("Shape:", df.shape)
+SAVED OUTPUT:
+Dataset saved successfully!
+File: phishing_dataset_cleaned_features.csv
+Shape: (115542, 32)
+
+
+--- CELL 93 (code) ---
+print("Shape:", df.shape)
+
+print("\nColumns:")
+print(df.columns.tolist())
+
+print("\nMissing values:", df.isnull().sum().sum())
+
+print("Duplicate rows:", df.duplicated().sum())
+SAVED OUTPUT:
+Shape: (115542, 32)
+
+Columns:
+['URL', 'Label', 'URL_Length', 'No_of_Dots', 'No_of_Hyphens', 'No_of_Digits', 'Has_HTTPS', 'No_of_Slashes', 'No_of_Underscores', 'No_of_QuestionMarks', 'No_of_EqualSigns', 'No_of_At', 'Has_IP', 'Domain_Length', 'Subdomain_Count', 'Path_Length', 'Query_Length', 'Fragment_Length', 'Hostname_Length', 'Path_Depth', 'Number_of_Parameters', 'Letter_Count', 'Digit_Ratio', 'Special_Character_Count', 'Suspicious_Keyword_Count', 'Shortening_Service', 'Punycode_Indicator', 'Port_Presence', 'Double_Slash_Redirect', 'WWW_Indicator', 'IP_Address_Indicator', 'URL_Entropy']
+
+Missing values: 0
+Duplicate rows: 0
+
+
+--- CELL 94 (code) ---
+print(df['Label'].value_counts())
+SAVED OUTPUT:
+Label
+1    67459
+0    48083
+Name: count, dtype: int64
+
+
+--- CELL 95 (code) ---
+final_dataset = df.copy()
+
+final_dataset.to_csv(
+    "phishing_dataset_final_cleaned.csv",
+    index=False
+)
+
+print("Final dataset saved!")
+print("Shape:", final_dataset.shape)
+print("Missing values:", final_dataset.isnull().sum().sum())
+print("Duplicates:", final_dataset.duplicated().sum())
+SAVED OUTPUT:
+Final dataset saved!
+Shape: (115542, 32)
+Missing values: 0
+Duplicates: 0
+
+
+--- CELL 96 (markdown) ---
+THREAT INTELLIGENCE FEATURE FRAMEWORK
+
+--- CELL 97 (code) ---
+# Threat Intelligence feature framework
+
+THREAT_INTEL_FEATURES = [
+    "Domain_Age_Days",
+    "WHOIS_Available",
+    "SSL_Valid",
+    "SSL_Days_To_Expiry",
+    "DNS_A_Record",
+    "DNS_MX_Record",
+    "Blacklist_Hit",
+    "Reputation_Score"
+]
+
+print("Threat-intelligence features:")
+for feature in THREAT_INTEL_FEATURES:
+    print("-", feature)
+SAVED OUTPUT:
+Threat-intelligence features:
+- Domain_Age_Days
+- WHOIS_Available
+- SSL_Valid
+- SSL_Days_To_Expiry
+- DNS_A_Record
+- DNS_MX_Record
+- Blacklist_Hit
+- Reputation_Score
+
+
+--- CELL 98 (code) ---
+import whois
+import socket
+import ssl
+import dns.resolver
+
+from urllib.parse import urlparse
+from datetime import datetime, timezone
+
+
+def extract_threat_intel_features(url):
+
+    parsed = urlparse(url)
+    domain = parsed.hostname
+
+    result = {
+        "Domain_Age_Days": None,
+        "WHOIS_Available": 0,
+        "SSL_Valid": 0,
+        "SSL_Days_To_Expiry": None,
+        "DNS_A_Record": 0,
+        "DNS_MX_Record": 0,
+        "Blacklist_Hit": 0,
+        "Reputation_Score": 0.0
+    }
+
+    # ==========================================
+    # 1. WHOIS / DOMAIN AGE
+    # ==========================================
+
+    if domain:
+
+        try:
+            w = whois.whois(domain)
+
+            creation_date = w.creation_date
+
+            if isinstance(creation_date, list):
+                creation_date = creation_date[0]
+
+            if creation_date is not None:
+
+                if creation_date.tzinfo is not None:
+                    creation_date = creation_date.astimezone(
+                        timezone.utc
+                    ).replace(tzinfo=None)
+
+                current_date = datetime.now(
+                    timezone.utc
+                ).replace(tzinfo=None)
+
+                age_days = (
+                    current_date - creation_date
+                ).days
+
+                result["Domain_Age_Days"] = max(
+                    age_days,
+                    0
+                )
+
+                result["WHOIS_Available"] = 1
+
+        except Exception:
+            result["Domain_Age_Days"] = None
+            result["WHOIS_Available"] = 0
+
+
+    # ==========================================
+    # 2. DNS A RECORD
+    # ==========================================
+
+    if domain:
+
+        try:
+            socket.gethostbyname(domain)
+
+            result["DNS_A_Record"] = 1
+
+        except Exception:
+            result["DNS_A_Record"] = 0
+
+
+    # ==========================================
+    # 3. DNS MX RECORD
+    # ==========================================
+
+    if domain:
+
+        try:
+            mx_records = dns.resolver.resolve(
+                domain,
+                "MX",
+                lifetime=5
+            )
+
+            if len(mx_records) > 0:
+                result["DNS_MX_Record"] = 1
+            else:
+                result["DNS_MX_Record"] = 0
+
+        except Exception:
+            result["DNS_MX_Record"] = 0
+
+
+    # ==========================================
+    # 4. SSL CERTIFICATE
+    # ==========================================
+
+    if domain and parsed.scheme == "https":
+
+        try:
+
+            context = ssl.create_default_context()
+
+            with socket.create_connection(
+                (domain, 443),
+                timeout=5
+            ) as sock:
+
+                with context.wrap_socket(
+                    sock,
+                    server_hostname=domain
+                ) as ssock:
+
+                    cert = ssock.getpeercert()
+
+                    result["SSL_Valid"] = 1
+
+                    expiry_string = cert.get(
+                        "notAfter"
+                    )
+
+                    if expiry_string:
+
+                        expiry_date = datetime.strptime(
+                            expiry_string,
+                            "%b %d %H:%M:%S %Y %Z"
+                        )
+
+                        current_utc = datetime.now(
+                            timezone.utc
+                        ).replace(tzinfo=None)
+
+                        days_remaining = (
+                            expiry_da
+
+--- CELL 99 (code) ---
+url = "https://www.google.com"
+
+threat_features = extract_threat_intel_features(url)
+
+print(threat_features)
+SAVED OUTPUT:
+{'Domain_Age_Days': 10592, 'WHOIS_Available': 1, 'SSL_Valid': 1, 'SSL_Days_To_Expiry': 47, 'DNS_A_Record': 1, 'DNS_MX_Record': 0, 'Blacklist_Hit': 0, 'Reputation_Score': 0.0}
+
+
+--- CELL 102 (code) ---
+import whois
+from urllib.parse import urlparse
+from datetime import datetime, timezone
+
+
+def get_domain_age(url):
+    try:
+        domain = urlparse(url).hostname
+
+        if not domain:
+            return None, 0
+
+        w = whois.whois(domain)
+
+        creation_date = w.creation_date
+
+        # Some WHOIS records return a list of dates
+        if isinstance(creation_date, list):
+            creation_date = creation_date[0]
+
+        if creation_date is None:
+            return None, 0
+
+        # Make datetime timezone-naive for calculation
+        if creation_date.tzinfo is not None:
+            creation_date = creation_date.astimezone(
+                timezone.utc
+            ).replace(tzinfo=None)
+
+        current_date = datetime.now(timezone.utc).replace(
+            tzinfo=None
+        )
+
+        age_days = (current_date - creation_date).days
+
+        return max(age_days, 0), 1
+
+    except Exception as e:
+        return None, 0
+
+
+# Test
+url = "https://www.google.com"
+
+domain_age, whois_available = get_domain_age(url)
+
+print("URL:", url)
+print("Domain Age (days):", domain_age)
+print("WHOIS Available:", whois_available)
+SAVED OUTPUT:
+URL: https://www.google.com
+Domain Age (days): 10592
+WHOIS Available: 1
+
+
+--- CELL 103 (code) ---
+url = "https://www.google.com"
+
+threat_features = extract_threat_intel_features(url)
+
+print("URL:", url)
+print("\nThreat Intelligence Features:")
+
+for feature, value in threat_features.items():
+    print(f"{feature}: {value}")
+SAVED OUTPUT:
+URL: https://www.google.com
+
+Threat Intelligence Features:
+Domain_Age_Days: 10592
+WHOIS_Available: 1
+SSL_Valid: 1
+SSL_Days_To_Expiry: 47
+DNS_A_Record: 1
+DNS_MX_Record: 0
+Blacklist_Hit: 0
+Reputation_Score: 0.0
+
+
+--- CELL 106 (code) ---
+url = "https://www.google.com"
+
+threat_features = extract_threat_intel_features(url)
+
+print("URL:", url)
+print("\nThreat Intelligence Features:")
+
+for feature, value in threat_features.items():
+    print(f"{feature}: {value}")
+SAVED OUTPUT:
+URL: https://www.google.com
+
+Threat Intelligence Features:
+Domain_Age_Days: 10592
+WHOIS_Available: 1
+SSL_Valid: 1
+SSL_Days_To_Expiry: 47
+DNS_A_Record: 1
+DNS_MX_Record: 0
+Blacklist_Hit: 0
+Reputation_Score: 0.0
+
+
+--- CELL 107 (code) ---
+THREAT_INTEL_FEATURES = [
+    "Domain_Age_Days",
+    "WHOIS_Available",
+    "SSL_Valid",
+    "SSL_Days_To_Expiry",
+    "DNS_A_Record",
+    "DNS_MX_Record",
+    "Blacklist_Hit",
+    "Reputation_Score"
+]
+
+print("Total threat-intelligence features:",
+      len(THREAT_INTEL_FEATURES))
+SAVED OUTPUT:
+Total threat-intelligence features: 8
+
+
+--- CELL 108 (code) ---
+# All 26 URL-based features
+URL_FEATURES = [
+    'URL_Length',
+    'No_of_Dots',
+    'No_of_Hyphens',
+    'No_of_Digits',
+    'Has_HTTPS',
+    'No_of_Slashes',
+    'No_of_Underscores',
+    'No_of_QuestionMarks',
+    'No_of_EqualSigns',
+    'No_of_At',
+    'Has_IP',
+    'Domain_Length',
+    'Subdomain_Count',
+    'Path_Length',
+    'Query_Length',
+    'Fragment_Length',
+    'Path_Depth',
+    'Digit_Ratio',
+    'Special_Character_Count',
+    'Suspicious_Keyword_Count',
+    'Shortening_Service',
+    'Punycode_Indicator',
+    'Port_Presence',
+    'Double_Slash_Redirect',
+    'WWW_Indicator',
+    'URL_Entropy'
+]
+
+# 8 threat-intelligence features
+THREAT_INTEL_FEATURES = [
+    'Domain_Age_Days',
+    'WHOIS_Available',
+    'SSL_Valid',
+    'SSL_Days_To_Expiry',
+    'DNS_A_Record',
+    'DNS_MX_Record',
+    'Blacklist_Hit',
+    'Reputation_Score'
+]
+
+# Combined feature list
+ALL_REALTIME_FEATURES = URL_FEATURES + THREAT_INTEL_FEATURES
+
+print("URL features:", len(URL_FEATURES))
+print("Threat-intelligence features:", len(THREAT_INTEL_FEATURES))
+print("Total real-time features:", len(ALL_REALTIME_FEATURES))
+SAVED OUTPUT:
+URL features: 26
+Threat-intelligence features: 8
+Total real-time features: 34
+
+
+--- CELL 109 (code) ---
+import pandas as pd
+
+
+def extract_all_realtime_features(url):
+
+    # Extract 26 URL features
+    url_features = extract_url_features(url)
+
+    # Convert URL features to DataFrame
+    url_df = pd.DataFrame(
+        [url_features],
+        columns=URL_FEATURES
+    )
+
+    # Extract 8 threat-intelligence features
+    threat_features = extract_threat_intel_features(url)
+
+    threat_df = pd.DataFrame(
+        [threat_features]
+    )
+
+    # Combine both
+    combined_df = pd.concat(
+        [url_df, threat_df],
+        axis=1
+    )
+
+    return combined_df
+
+--- CELL 110 (code) ---
+url = "https://www.google.com"
+
+realtime_features = extract_all_realtime_features(url)
+
+print("URL:", url)
+print("Total extracted features:",
+      len(realtime_features.columns))
+
+print("\nFeature vector:")
+print(realtime_features.T)
+SAVED OUTPUT:
+URL: https://www.google.com
+Total extracted features: 34
+
+Feature vector:
+                                     0
+URL_Length                   22.000000
+No_of_Dots                    2.000000
+No_of_Hyphens                 0.000000
+No_of_Digits                  0.000000
+Has_HTTPS                     1.000000
+No_of_Slashes                 2.000000
+No_of_Underscores             0.000000
+No_of_QuestionMarks           0.000000
+No_of_EqualSigns              0.000000
+No_of_At                      0.000000
+Has_IP                        0.000000
+Domain_Length                 6.000000
+Subdomain_Count               1.000000
+Path_Length                   0.000000
+Query_Length                  0.000000
+Fragment_Length               0.000000
+Path_Depth                    0.000000
+Digit_Ratio                   0.000000
+Special_Character_Count       5.000000
+Suspicious_Keyword_Count      0.000000
+Shortening_Service            0.000000
+Punycode_Indicator            0.000000
+Port_Presence                 0.000000
+Double_Slash_Redirect         0.000000
+WWW_Indicator                 1.000000
+URL_Entropy                   3.663533
+Domain_Age_Days           10592.000000
+WHOIS_Available               1.00
+
+--- CELL 112 (code) ---
+def extract_final_features(url):
+    """
+    Final Member 1 real-time feature extraction pipeline.
+    Input: URL string
+    Output: 34-feature DataFrame
+    """
+
+    # Extract URL-based features
+    url_features = extract_url_features(url)
+    url_df = pd.DataFrame([url_features], columns=URL_FEATURES)
+
+    # Extract threat-intelligence features
+    threat_features = extract_threat_intel_features(url)
+    threat_df = pd.DataFrame([threat_features])
+
+    # Ensure all threat-intelligence columns exist
+    for feature in THREAT_INTEL_FEATURES:
+        if feature not in threat_df.columns:
+            threat_df[feature] = 0
+
+    # Keep exact feature order
+    threat_df = threat_df[THREAT_INTEL_FEATURES]
+
+    # Combine URL + threat-intelligence features
+    final_df = pd.concat(
+        [url_df.reset_index(drop=True),
+         threat_df.reset_index(drop=True)],
+        axis=1
+    )
+
+    # Convert all features to numeric
+    final_df = final_df.apply(pd.to_numeric, errors="coerce")
+
+    # Replace any unavailable values
+    final_df = final_df.fillna(0)
+
+    return final_df
+
+--- CELL 113 (code) ---
+test_url = "https://www.google.com"
+
+final_features = extract_final_features(test_url)
+
+print("URL:", test_url)
+print("Number of features:", len(final_features.columns))
+print("Missing values:", final_features.isna().sum().sum())
+
+display(final_features.T)
+SAVED OUTPUT:
+URL: https://www.google.com
+Number of features: 34
+Missing values: 0
+
+SAVED RESULT:
+                                     0
+URL_Length                   22.000000
+No_of_Dots                    2.000000
+No_of_Hyphens                 0.000000
+No_of_Digits                  0.000000
+Has_HTTPS                     1.000000
+No_of_Slashes                 2.000000
+No_of_Underscores             0.000000
+No_of_QuestionMarks           0.000000
+No_of_EqualSigns              0.000000
+No_of_At                      0.000000
+Has_IP                        0.000000
+Domain_Length                 6.000000
+Subdomain_Count               1.000000
+Path_Length                   0.000000
+Query_Length                  0.000000
+Fragment_Length               0.000000
+Path_Depth                    0.000000
+Digit_Ratio                   0.000000
+Special_Character_Count       5.000000
+Suspicious_Keyword_Count      0.000000
+Shortening_Service            0.000000
+Punycode_Indicator            0.000000
+Port_Presence                 0.000000
+Double_Slash_Redirect         0.000000
+WWW_Indicator                 1.000000
+URL_Entropy                   3.663533
+Domain_Age_Days           10592.000000
+WHOIS_Available               1.000000
+SSL_Valid                     1.000000
+SSL_Days_To_Expiry           4
+
+--- CELL 114 (code) ---
+test_urls = [
+    "https://www.google.com",
+    "https://www.wikipedia.org",
+    "http://example.com/login/verify/account",
+    "https://www.amazon.com",
+    "https://www.github.com"
+]
+
+for url in test_urls:
+    features = extract_final_features(url)
+
+    print("=" * 70)
+    print("URL:", url)
+    print("Features:", len(features.columns))
+    print("Missing:", features.isna().sum().sum())
+SAVED OUTPUT:
+======================================================================
+URL: https://www.google.com
+Features: 34
+Missing: 0
+======================================================================
+URL: https://www.wikipedia.org
+Features: 34
+Missing: 0
+======================================================================
+URL: http://example.com/login/verify/account
+Features: 34
+Missing: 0
+======================================================================
+URL: https://www.amazon.com
+Features: 34
+Missing: 0
+======================================================================
+URL: https://www.github.com
+Features: 34
+Missing: 0
+
+
+--- CELL 115 (markdown) ---
+FINAL FEATURE ORDER
+
+--- CELL 116 (code) ---
+FINAL_FEATURE_ORDER = URL_FEATURES + THREAT_INTEL_FEATURES
+
+print("Total features:", len(FINAL_FEATURE_ORDER))
+
+for i, feature in enumerate(FINAL_FEATURE_ORDER, start=1):
+    print(f"{i:02d}. {feature}")
+SAVED OUTPUT:
+Total features: 34
+01. URL_Length
+02. No_of_Dots
+03. No_of_Hyphens
+04. No_of_Digits
+05. Has_HTTPS
+06. No_of_Slashes
+07. No_of_Underscores
+08. No_of_QuestionMarks
+09. No_of_EqualSigns
+10. No_of_At
+11. Has_IP
+12. Domain_Length
+13. Subdomain_Count
+14. Path_Length
+15. Query_Length
+16. Fragment_Length
+17. Path_Depth
+18. Digit_Ratio
+19. Special_Character_Count
+20. Suspicious_Keyword_Count
+21. Shortening_Service
+22. Punycode_Indicator
+23. Port_Presence
+24. Double_Slash_Redirect
+25. WWW_Indicator
+26. URL_Entropy
+27. Domain_Age_Days
+28. WHOIS_Available
+29. SSL_Valid
+30. SSL_Days_To_Expiry
+31. DNS_A_Record
+32. DNS_MX_Record
+33. Blacklist_Hit
+34. Reputation_Score
+
+
+--- CELL 117 (code) ---
+def predict_with_lightgbm(url):
+    # Extract all 34 real-time features
+    features_34 = extract_final_features(url)
+
+    # Select only the features used by the existing LightGBM model
+    features_lgbm = features_34[LIGHTGBM_FEATURES]
+
+    # Prediction
+    prediction = model.predict(features_lgbm)[0]
+
+    # Probability of phishing (class 1)
+    probability = model.predict_proba(features_lgbm)[0][1]
+
+    return prediction, probability
+
+--- CELL 118 (code) ---
+test_url = "http://example.com/login/verify/account"
+
+prediction, probability = predict_with_lightgbm(test_url)
+
+print("URL:", test_url)
+print("Prediction:", prediction)
+print("Phishing Probability:", probability)
+SAVED OUTPUT:
+URL: http://example.com/login/verify/account
+Prediction: 1
+Phishing Probability: 0.9447116577892641
+
+
+--- CELL 119 (code) ---
+# Save final cleaned dataset
+final_dataset_path = "phishing_dataset_final_cleaned.csv"
+
+df.to_csv(final_dataset_path, index=False)
+
+print("Final dataset saved successfully!")
+print("File:", final_dataset_path)
+print("Rows:", len(df))
+print("Columns:", len(df.columns))
+print("Missing values:", df.isna().sum().sum())
+print("Duplicate rows:", df.duplicated().sum())
+SAVED OUTPUT:
+Final dataset saved successfully!
+File: phishing_dataset_final_cleaned.csv
+Rows: 115542
+Columns: 32
+Missing values: 0
+Duplicate rows: 0
+
+
+--- CELL 120 (code) ---
+# Verify the saved dataset
+df_final = pd.read_csv(final_dataset_path)
+
+print("Verified dataset shape:", df_final.shape)
+print("Missing values:", df_final.isna().sum().sum())
+print("Duplicate rows:", df_final.duplicated().sum())
+print("\nLabel distribution:")
+print(df_final["Label"].value_counts())
+SAVED OUTPUT:
+Verified dataset shape: (115542, 32)
+Missing values: 0
+Duplicate rows: 0
+
+Label distribution:
+Label
+1    67459
+0    48083
+Name: count, dtype: int64
+
+
+================================================================================
+NOTEBOOK: dataset\Preprocessed_phishing_site_urls (1).ipynb
+
+--- CELL 3 (code) ---
+df = pd.read_csv("/content/phishing_site_urls.csv")
+df.head()
+SAVED RESULT:
+                                                 URL Label
+0  nobell.it/70ffb52d079109dca5664cce6f317373782/...   bad
+1  www.dghjdgf.com/paypal.co.uk/cycgi-bin/webscrc...   bad
+2  serviciosbys.com/paypal.cgi.bin.get-into.herf....   bad
+3  mail.printakid.com/www.online.americanexpress....   bad
+4  thewhiskeydregs.com/wp-content/themes/widescre...   bad
+
+--- CELL 12 (code) ---
+df = df.dropna()
+
+--- CELL 15 (code) ---
+print("Duplicate rows:", df.duplicated().sum())
+SAVED OUTPUT:
+Duplicate rows: 2
+
+
+--- CELL 17 (code) ---
+df = df.drop_duplicates()
+
+--- CELL 18 (code) ---
+df.duplicated().sum()
+SAVED RESULT:
+np.int64(0)
+
+--- CELL 20 (markdown) ---
+Check class distribution
+
+--- CELL 21 (code) ---
+df["Label"].value_counts()
+SAVED RESULT:
+Label
+bad     47902
+good    36173
+Name: count, dtype: int64
+
+--- CELL 22 (code) ---
+sns.countplot(x="Label", data=df)
+plt.title("Distribution of Good and Bad URLs")
+plt.show()
+SAVED RESULT:
+<Figure size 640x480 with 1 Axes>
+
+--- CELL 23 (markdown) ---
+Label Encoding
+
+--- CELL 24 (code) ---
+df["Label"] = df["Label"].map({
+    "good": 0,
+    "bad": 1
+})
+
+--- CELL 25 (code) ---
+df["Label"].value_counts()
+SAVED RESULT:
+Label
+1    47902
+0    36173
+Name: count, dtype: int64
+
+--- CELL 26 (code) ---
+df = df.dropna(subset=['Label'])
+df["Label"] = df["Label"].astype(int)
+
+--- CELL 27 (code) ---
+df["Label"].value_counts()
+SAVED RESULT:
+Label
+1    47902
+0    36173
+Name: count, dtype: int64
+
+--- CELL 28 (markdown) ---
+URL Feature Extraction
+
+--- CELL 35 (code) ---
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+from lightgbm import LGBMClassifier
+
+--- CELL 36 (markdown) ---
+Selecct the features
+
+--- CELL 37 (code) ---
+features = [
+    "URL_Length",
+    "No_of_Dots",
+    "No_of_Hyphens",
+    "No_of_Digits",
+    "Has_HTTPS",
+    "No_of_Slashes",
+    "No_of_Underscores",
+    "No_of_QuestionMarks",
+    "No_of_EqualSigns",
+    "No_of_At",
+    "Has_IP"
+]
+
+X = df[features]
+y = df["Label"]
+
+--- CELL 39 (code) ---
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+--- CELL 41 (code) ---
+model = LGBMClassifier(random_state=42)
+model.fit(X_train, y_train)
+SAVED OUTPUT:
+[LightGBM] [Info] Number of positive: 38422, number of negative: 28838
+[LightGBM] [Info] Auto-choosing row-wise multi-threading, the overhead of testing was 0.009944 seconds.
+You can set `force_row_wise=true` to remove the overhead.
+And if memory is not enough, you can set `force_col_wise=true`.
+[LightGBM] [Info] Total Bins 550
+[LightGBM] [Info] Number of data points in the train set: 67260, number of used features: 11
+[LightGBM] [Info] [binary:BoostFromScore]: pavg=0.571246 -> initscore=0.286936
+[LightGBM] [Info] Start training from score 0.286936
+
+SAVED RESULT:
+LGBMClassifier(random_state=42)
+
+--- CELL 43 (code) ---
+y_pred = model.predict(X_test)
+
+#accuracy
+accuracy = accuracy_score(y_test, y_pred)
+print("Accuracy:", accuracy)
+
+#classification_report
+print("Classification Report:")
+print(classification_report(y_test, y_pred))
+SAVED OUTPUT:
+Accuracy: 0.8328278322925959
+Classification Report:
+              precision    recall  f1-score   support
+
+           0       0.77      0.89      0.82      7335
+           1       0.90      0.79      0.84      9480
+
+    accuracy                           0.83     16815
+   macro avg       0.83      0.84      0.83     16815
+weighted avg       0.84      0.83      0.83     16815
+
+
+
+--- CELL 44 (code) ---
+#confusion_matrix
+
+import seaborn as sns
+import matplotlib.pyplot as plt
+import importlib # Import importlib
+
+# Reload matplotlib.pyplot to ensure plt.xlabel is reset
+importlib.reload(plt)
+
+cm = confusion_matrix(y_test, y_pred)
+
+plt.figure(figsize=(6, 5))
+sns.heatmap(cm, annot = True, fmt = "d", cmap = "Blues")
+plt.xlabel("Predicted")
+plt.ylabel("Actual")
+plt.title("Confusion Matrix")
+plt.show()
+SAVED RESULT:
+<Figure size 600x500 with 2 Axes>
+
+--- CELL 46 (code) ---
+# Dataset Verification
+
+print("Dataset shape:", df.shape)
+
+print("\nNumber of rows:", len(df))
+print("Number of columns:", len(df.columns))
+
+print("\nLabel distribution:")
+print(df["Label"].value_counts())
+
+print("\nLabel distribution (%):")
+print(df["Label"].value_counts(normalize=True) * 100)
+
+print("\nDuplicate rows:", df.duplicated().sum())
+
+print("\nMissing values:")
+print(df.isnull().sum())
+SAVED OUTPUT:
+Dataset shape: (84075, 13)
+
+Number of rows: 84075
+Number of columns: 13
+
+Label distribution:
+Label
+1    47902
+0    36173
+Name: count, dtype: int64
+
+Label distribution (%):
+Label
+1    56.97532
+0    43.02468
+Name: proportion, dtype: float64
+
+Duplicate rows: 0
+
+Missing values:
+URL                    0
+Label                  0
+URL_Length             0
+No_of_Dots             0
+No_of_Hyphens          0
+No_of_Digits           0
+Has_HTTPS              0
+No_of_Slashes          0
+No_of_Underscores      0
+No_of_QuestionMarks    0
+No_of_EqualSigns       0
+No_of_At               0
+Has_IP                 0
+dtype: int64
+
+
+--- CELL 47 (code) ---
+import re
+import math
+from urllib.parse import urlparse
+import pandas as pd # Ensure pandas is imported for pd.Series
+import numpy as np # Ensure numpy is imported for np.nan
+
+# Suspicious words commonly found in phishing URLs
+suspicious_keywords = [
+    "login", "signin", "verify", "verification", "secure",
+    "account", "update", "confirm", "banking", "password",
+    "credential", "wallet", "paypal", "free", "bonus",
+    "recover", "authentication", "authorize"
+]
+
+# Common URL shortening services
+shortening_services = [
+    "bit.ly", "tinyurl.com", "goo.gl", "t.co",
+    "ow.ly", "is.gd", "buff.ly", "adf.ly",
+    "bit.do", "cutt.ly", "shorturl.at"
+]
+
+
+def extract_url_features(url):
+
+    url = str(url)
+
+    # Define default return series in case of error
+    default_features = pd.Series({
+        "Domain_Length": np.nan,
+        "Subdomain_Count": np.nan,
+        "Path_Length": np.nan,
+        "Query_Length": np.nan,
+        "Fragment_Length": np.nan,
+        "Hostname_Length": np.nan,
+        "Path_Depth": np.nan,
+        "Number_of_Parameters": np.nan,
+        "Letter_Count": np.nan,
+        "Digit_Ratio": np.nan,
+        "Special_Character_Count": np.nan,
+        "Suspicious_Keyword_Count": np.nan,
+        "Shortening_Service": np.nan,
+        "Punycode_Indicator": np.nan,
+        "Port_Presence": np.nan,
+        "Double_Slash_Redirect": np.nan,
+        "WWW_Indicator": np.nan,
+        "IP_Address_Indicator": np.nan,
+        "URL_Entropy": np.nan
+    })
+
+    try:
+        # Add scheme if missing so urlparse works properly
+        parsed_url = urlparse(
+            url if re.match(r"^[a-zA-Z]+://", url)
+            else "http://" + url
+        )
+
+        hostname = parsed_url.hostname or ""
+        path = parsed_url.path or ""
+        query = parsed_url.query or ""
+        fragment = parsed_url.fragment or ""
+
+        # --------------------------------------------------------
+        # 1. Basic length features
+        # --------------------------------------------------------
+
+        domain_length = len(hostname)
+
+        path_length = len(path)
+
+        query_length = len(query)
+
+        fragment_length = len(fragment)
+
+        hostname_length = len(hostname)
+
+        # --------------------------------------------------------
+        # 2. Domain / path structure
+        # --------------------------------------------------------
+
+        subdomain_count = max(0, hostname.count(".") - 1)
+
+        path_depth = path.count("/")
+
+        number_of_parameters = (
+            len(query.split("&"))
+            if query else 0
+        )
+
+        # --------------------------------------------------------
+        # 3. Character-based features
+        # --------------------------------------------------------
+
+        letter_count = sum(c.isalpha() for c in url)
+
+        digit_count = sum(c.isdigit() for c in url)
+
+        digit_ratio = (
+            digit_count / len(url)
+            if len(url) > 0 else 0
+        )
+
+        special_character_count = sum(
+            not c.isalnum() for c in url
+        )
+
+        # --------------------------------------------------------
+        # 4. Suspicious URL characteristics
+        # --------------------------------------------------------
+
+        url_lower = url.lower()
+
+        suspicious_keyword_count = sum(
+            keyword in url_lower
+            for keyword in suspicious_keywords
+        )
+
+        shortening_service_indicator = int(
+            any(service in hostname.lower()
+               
+SAVED OUTPUT:
+Warning: URL parsing error encountered for URL: 'RybjUxÙãl5»7ÆE%ÝÔk+h|U+ýk©ìÉ½Æq]âF·õÁ¢w)ëA·ç°{t*m!¦2'. Error: Invalid IPv6 URL. Returning NaN for features.
+Warning: URL parsing error encountered for URL: 'ÐÍ³ÕÙ»®:õGw#9ø£prÝU\On~Àòûu3ÐÒhöØ±Ú9Ìe JÔöw¿'. Error: Port could not be cast to integer value as 'õ\x0fGw'. Returning NaN for features.
+Warning: URL parsing error encountered for URL: 'ÆeF§÷%¶¿Õ½9¿b@Ö¸ÚZE¤ÒC¢ÄÅª2åç-]W³fU¤Jgkz.ø¿nJçåæuøD%@ðûÇùM¹uË'. Error: Invalid IPv6 URL. Returning NaN for features.
+Warning: URL parsing error encountered for URL: 'Ó6¸RTÃu~æÙg0>÷mÖiÓ=;XZ\%êýÜÉfn&\°%7õÉ"ieÖ1ÄÁêFÐò<$cï6t[0ò2"/Æa^2âpù/ýãÇ$E¬R«È²ú[Ì¶p¥qÒ°i°^ò[»³»]±9êdÓS¿Ë]ùþ5j¿»·ªocÂplà7ÊÏJ§¢#3ðDCDõ²çÇGÝ.Vò=¿QB§Ä'`ÊáZÉê ÔîÆm®ÍÝQÓ(z;¹Áê¬âytÖÙ®ëNP²ÜEQ'. Error: Invalid IPv6 URL. Returning NaN for features.
+Warning: URL parsing error encountered for URL: 'oÍÑOwEuÊÚÃß=nËß[j{2%.tñø­½½qx½NºPmx$Aì&ÝIhÂéc¶A9®cì3ßyiÚý~JÍf]$ö M¸°;xÃu0IÅ@xõe^cÃ ¸´ÞO7B~FrØ\<kÅb{T!Ìé	r?kX-YÇS@T)LeaÃ}°¡ùï4ºkïá2¢kEì¬ôfsçË×ÛQìê{o£UÜ§D©l½±±äâqôó¼-â0èÙ¦kvîdàQÎé6°Ò¼©'. Error: 'xõ\x89e^\x01
+SAVED RESULT:
+                                                 URL  Label  URL_Length  \
+0  nobell.it/70ffb52d079109dca5664cce6f317373782/...      1         225   
+1  www.dghjdgf.com/paypal.co.uk/cycgi-bin/webscrc...      1          81   
+2  serviciosbys.com/paypal.cgi.bin.get-into.herf....      1         177   
+3  mail.printakid.com/www.online.americanexpress....      1          60   
+4  thewhiskeydregs.com/wp-content/themes/widescre...      1         116   
+
+   No_of_Dots  No_of_Hyphens  No_of_Digits  Has_HTTPS  No_of_Slashes  \
+0           6              4            58          0             10   
+1           5              2             1          0              4   
+2           7              1            47          0             11   
+3           6              0             0          0              2   
+4           1              1            21          0             10   
+
+   No_of_Underscores  No_of_QuestionMarks  ...  Digit_Ratio  \
+0                  4                    1  ...     0.257778   
+1                  1                    0  ...     0.012346   
+2                  0                    0  ...     0.265537   
+3                  0                    0  ...     0.000000   
+4
+
+--- CELL 48 (code) ---
+# Check missing values after expanded feature extraction
+
+print("Total missing values:", df.isnull().sum().sum())
+
+print("\nColumns containing missing values:")
+print(df.isnull().sum()[df.isnull().sum() > 0])
+
+print("\nRows containing missing values:", df.isnull().any(axis=1).sum())
+SAVED OUTPUT:
+Total missing values: 380
+
+Columns containing missing values:
+Domain_Length               20
+Subdomain_Count             20
+Path_Length                 20
+Query_Length                20
+Fragment_Length             20
+Hostname_Length             20
+Path_Depth                  20
+Number_of_Parameters        20
+Letter_Count                20
+Digit_Ratio                 20
+Special_Character_Count     20
+Suspicious_Keyword_Count    20
+Shortening_Service          20
+Punycode_Indicator          20
+Port_Presence               20
+Double_Slash_Redirect       20
+WWW_Indicator               20
+IP_Address_Indicator        20
+URL_Entropy                 20
+dtype: int64
+
+Rows containing missing values: 20
+
+
+--- CELL 49 (code) ---
+# Remove rows with invalid URL feature values
+
+before = len(df)
+
+df = df.dropna().reset_index(drop=True)
+
+after = len(df)
+
+print("Rows before cleaning:", before)
+print("Rows removed:", before - after)
+print("Rows after cleaning:", after)
+
+print("\nMissing values remaining:", df.isnull().sum().sum())
+print("Duplicate rows remaining:", df.duplicated().sum())
+SAVED OUTPUT:
+Rows before cleaning: 84075
+Rows removed: 20
+Rows after cleaning: 84055
+
+Missing values remaining: 0
+Duplicate rows remaining: 0
+
+
+--- CELL 50 (markdown) ---
+Analyze Feature Correlation
+
+
+--- CELL 51 (code) ---
+# ============================================================
+# FEATURE CORRELATION ANALYSIS
+# ============================================================
+
+import matplotlib.pyplot as plt
+
+# Get only numerical feature columns
+feature_columns = [
+    col for col in df.columns
+    if col not in ["URL", "Label"]
+]
+
+# Calculate correlation with the target
+correlation_with_label = (
+    df[feature_columns + ["Label"]]
+    .corr()["Label"]
+    .drop("Label")
+    .sort_values(key=abs, ascending=False)
+)
+
+print("Feature correlation with Label:")
+display(correlation_with_label.to_frame("Correlation"))
+SAVED OUTPUT:
+Feature correlation with Label:
+
+SAVED RESULT:
+                          Correlation
+Suspicious_Keyword_Count     0.458895
+URL_Entropy                  0.434100
+URL_Length                   0.401177
+Letter_Count                 0.379182
+Special_Character_Count      0.376010
+WWW_Indicator               -0.344485
+No_of_QuestionMarks          0.336851
+No_of_Digits                 0.319306
+No_of_EqualSigns             0.299342
+No_of_Slashes                0.294306
+Query_Length                 0.287869
+Digit_Ratio                  0.286759
+Number_of_Parameters         0.283754
+No_of_Dots                   0.259411
+Path_Length                  0.244399
+No_of_Hyphens                0.243524
+Hostname_Length              0.227026
+Domain_Length                0.227026
+Path_Depth                   0.208760
+No_of_Underscores            0.144949
+Subdomain_Count              0.102575
+Double_Slash_Redirect        0.075495
+Has_HTTPS                    0.061519
+No_of_At                     0.026003
+Punycode_Indicator           0.016954
+Shortening_Service          -0.010918
+Fragment_Length              0.006858
+Has_IP                       0.002861
+Port_Presence                0.002048
+IP_Address_Indicator              NaN
+
+--- CELL 53 (code) ---
+plt.figure(figsize=(10, 8))
+
+correlation_with_label.sort_values().plot(kind="barh")
+
+plt.title("Feature Correlation with Phishing Label")
+plt.xlabel("Correlation")
+plt.ylabel("Feature")
+
+plt.tight_layout()
+plt.show()
+SAVED RESULT:
+<Figure size 1000x800 with 1 Axes>
+
+--- CELL 54 (markdown) ---
+Check for highly correlated features
+
+--- CELL 55 (code) ---
+# Calculate feature-to-feature correlations
+feature_corr = df[feature_columns].corr().abs()
+
+# Get the upper triangle
+upper = feature_corr.where(
+    np.triu(np.ones(feature_corr.shape), k=1).astype(bool)
+)
+
+# Find highly correlated feature pairs
+high_corr_pairs = []
+
+for column in upper.columns:
+    for row in upper.index:
+        value = upper.loc[row, column]
+
+        if pd.notna(value) and value >= 0.90:
+            high_corr_pairs.append(
+                (row, column, value)
+            )
+
+print("Highly correlated feature pairs (>= 0.90):")
+
+for pair in high_corr_pairs:
+    print(
+        f"{pair[0]} <--> {pair[1]} : "
+        f"{pair[2]:.3f}"
+    )
+SAVED OUTPUT:
+Highly correlated feature pairs (>= 0.90):
+Domain_Length <--> Hostname_Length : 1.000
+No_of_EqualSigns <--> Number_of_Parameters : 0.923
+URL_Length <--> Letter_Count : 0.972
+
+
+--- CELL 56 (code) ---
+print(df["IP_Address_Indicator"].value_counts(dropna=False))
+print("\nUnique values:", df["IP_Address_Indicator"].nunique())
+SAVED OUTPUT:
+IP_Address_Indicator
+0.0    84055
+Name: count, dtype: int64
+
+Unique values: 1
+
+
+--- CELL 57 (code) ---
+print(df["Has_IP"].value_counts(dropna=False))
+print("\nUnique values:", df["Has_IP"].nunique())
+SAVED OUTPUT:
+Has_IP
+0    83928
+1      127
+Name: count, dtype: int64
+
+Unique values: 2
+
+
+--- CELL 58 (code) ---
+# ============================================================
+# FINAL FEATURE SET FOR MODEL 2
+# ============================================================
+
+features = [
+    "URL_Length",
+    "No_of_Dots",
+    "No_of_Hyphens",
+    "No_of_Digits",
+    "Has_HTTPS",
+    "No_of_Slashes",
+    "No_of_Underscores",
+    "No_of_QuestionMarks",
+    "No_of_EqualSigns",
+    "No_of_At",
+    "Has_IP",
+
+    "Domain_Length",
+    "Subdomain_Count",
+    "Path_Length",
+    "Query_Length",
+    "Fragment_Length",
+    "Path_Depth",
+    "Digit_Ratio",
+    "Special_Character_Count",
+    "Suspicious_Keyword_Count",
+    "Shortening_Service",
+    "Punycode_Indicator",
+    "Port_Presence",
+    "Double_Slash_Redirect",
+    "WWW_Indicator",
+    "URL_Entropy"
+]
+
+print("Number of final features:", len(features))
+
+for i, feature in enumerate(features, 1):
+    print(f"{i}. {feature}")
+SAVED OUTPUT:
+Number of final features: 26
+1. URL_Length
+2. No_of_Dots
+3. No_of_Hyphens
+4. No_of_Digits
+5. Has_HTTPS
+6. No_of_Slashes
+7. No_of_Underscores
+8. No_of_QuestionMarks
+9. No_of_EqualSigns
+10. No_of_At
+11. Has_IP
+12. Domain_Length
+13. Subdomain_Count
+14. Path_Length
+15. Query_Length
+16. Fragment_Length
+17. Path_Depth
+18. Digit_Ratio
+19. Special_Character_Count
+20. Suspicious_Keyword_Count
+21. Shortening_Service
+22. Punycode_Indicator
+23. Port_Presence
+24. Double_Slash_Redirect
+25. WWW_Indicator
+26. URL_Entropy
+
+
+--- CELL 59 (markdown) ---
+FINAL FEATURE SELECTION
+
+--- CELL 60 (code) ---
+# ============================================================
+# FINAL FEATURE SELECTION
+# ============================================================
+
+features = [
+    "URL_Length",
+    "No_of_Dots",
+    "No_of_Hyphens",
+    "No_of_Digits",
+    "Has_HTTPS",
+    "No_of_Slashes",
+    "No_of_Underscores",
+    "No_of_QuestionMarks",
+    "No_of_EqualSigns",
+    "No_of_At",
+    "Has_IP",
+
+    "Domain_Length",
+    "Subdomain_Count",
+    "Path_Length",
+    "Query_Length",
+    "Fragment_Length",
+    "Path_Depth",
+    "Letter_Count",
+    "Digit_Ratio",
+    "Special_Character_Count",
+    "Suspicious_Keyword_Count",
+    "Shortening_Service",
+    "Punycode_Indicator",
+    "Port_Presence",
+    "Double_Slash_Redirect",
+    "WWW_Indicator",
+    "IP_Address_Indicator",
+    "URL_Entropy"
+]
+
+# Remove the three redundant features
+features.remove("Letter_Count")
+
+# Note:
+# We are also removing Hostname_Length and Number_of_Parameters
+# because they are highly correlated with other features.
+
+features.remove("Hostname_Length") if "Hostname_Length" in features else None
+features.remove("Number_of_Parameters") if "Number_of_Parameters" in features else None
+
+print("Number of final features:", len(features))
+print("\nFinal features:")
+
+for i, feature in enumerate(features, 1):
+    print(f"{i}. {feature}")
+SAVED OUTPUT:
+Number of final features: 27
+
+Final features:
+1. URL_Length
+2. No_of_Dots
+3. No_of_Hyphens
+4. No_of_Digits
+5. Has_HTTPS
+6. No_of_Slashes
+7. No_of_Underscores
+8. No_of_QuestionMarks
+9. No_of_EqualSigns
+10. No_of_At
+11. Has_IP
+12. Domain_Length
+13. Subdomain_Count
+14. Path_Length
+15. Query_Length
+16. Fragment_Length
+17. Path_Depth
+18. Digit_Ratio
+19. Special_Character_Count
+20. Suspicious_Keyword_Count
+21. Shortening_Service
+22. Punycode_Indicator
+23. Port_Presence
+24. Double_Slash_Redirect
+25. WWW_Indicator
+26. IP_Address_Indicator
+27. URL_Entropy
+
+
+--- CELL 62 (code) ---
+X = df[features]
+y = df["Label"]
+
+print("X shape:", X.shape)
+print("y shape:", y.shape)
+SAVED OUTPUT:
+X shape: (84055, 27)
+y shape: (84055,)
+
+
+--- CELL 64 (code) ---
+from sklearn.model_selection import train_test_split
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.20,
+    random_state=42,
+    stratify=y
+)
+
+print("Training samples:", len(X_train))
+print("Testing samples:", len(X_test))
+SAVED OUTPUT:
+Training samples: 67244
+Testing samples: 16811
+
+
+--- CELL 66 (code) ---
+from lightgbm import LGBMClassifier
+
+model2 = LGBMClassifier(
+    random_state=42,
+    n_estimators=200,
+    learning_rate=0.05,
+    num_leaves=31
+)
+
+model2.fit(X_train, y_train)
+
+print("Model 2 training completed successfully.")
+SAVED OUTPUT:
+[LightGBM] [Info] Number of positive: 38322, number of negative: 28922
+[LightGBM] [Info] Auto-choosing row-wise multi-threading, the overhead of testing was 0.019149 seconds.
+You can set `force_row_wise=true` to remove the overhead.
+And if memory is not enough, you can set `force_col_wise=true`.
+[LightGBM] [Info] Total Bins 1936
+[LightGBM] [Info] Number of data points in the train set: 67244, number of used features: 26
+[LightGBM] [Info] [binary:BoostFromScore]: pavg=0.569895 -> initscore=0.281422
+[LightGBM] [Info] Start training from score 0.281422
+Model 2 training completed successfully.

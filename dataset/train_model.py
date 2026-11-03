@@ -24,6 +24,7 @@ import re
 import math
 import time
 import pickle
+from xml.parsers.expat import model
 import numpy as np
 import pandas as pd
 from urllib.parse import urlparse
@@ -40,10 +41,12 @@ except ImportError:
 # Paths configuration
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATASET_PATH_ALT = os.path.join(BASE_DIR, "dataset", "phishing_dataset.csv.csv")
-DATASET_PATH = os.path.join(BASE_DIR, "dataset", "phishing_dataset.csv")
+DATASET_PATH = os.path.join(
+    BASE_DIR, "dataset", "phishing_site_urls.csv"
+)
 
-MODEL_DIR = os.path.join(BASE_DIR, "backend", "models")
-MODEL_PATH = os.path.join(MODEL_DIR, "phishing_model.pkl")
+MODEL_DIR = os.path.join(BASE_DIR, "models", "lightgbm")
+MODEL_PATH = os.path.join(MODEL_DIR, "lightgbm_model_26_parity_candidate.pkl")
 
 # Suspicious words commonly found in phishing URLs
 SUSPICIOUS_KEYWORDS = [
@@ -73,7 +76,7 @@ def extract_improved_features_single(url_raw):
     no_of_dots = url.count(".")
     no_of_hyphens = url.count("-")
     digit_count = sum(c.isdigit() for c in url)
-    has_https = 1 if "https" in url_lower else 0
+    has_https = 1 if url_lower.startswith("https://") else 0
     no_of_slashes = url.count("/")
     no_of_underscores = url.count("_")
     no_of_questionmarks = url.count("?")
@@ -110,7 +113,6 @@ def extract_improved_features_single(url_raw):
 
     double_slash_redirect = int("//" in path)
     www_indicator = int(hostname.lower().startswith("www."))
-    ip_address_indicator = int(bool(re.match(r"^(?:\d{1,3}\.){3}\d{1,3}$", hostname)))
 
     # Entropy
     freq = {}
@@ -129,19 +131,26 @@ def extract_improved_features_single(url_raw):
         domain_length, subdomain_count, path_length, query_length,
         fragment_length, path_depth, digit_ratio, special_character_count,
         suspicious_keyword_count, shortening_service, punycode_indicator,
-        port_presence, double_slash_redirect, www_indicator,
-        ip_address_indicator, entropy
+        port_presence, double_slash_redirect, www_indicator, entropy
     ]
 
 
-def extract_improved_features_dataframe(df):
-    print("Extracting 27 improved features from URLs (Model 2)...")
-    t0 = time.time()
-    feature_rows = df['URL'].apply(extract_improved_features_single).tolist()
-    X = np.array(feature_rows)
-    print(f"Improved feature extraction completed in {time.time() - t0:.2f} seconds.")
-    return X
 
+def extract_improved_features_dataframe(df):
+    print(f"Extracting {len(FEATURE_NAMES)} features from URLs (Model 2)...")
+    t0 = time.time()
+
+    feature_rows = df["URL"].apply(
+        extract_improved_features_single
+    ).tolist()
+
+    X = pd.DataFrame(feature_rows, columns=FEATURE_NAMES)
+
+    print(
+        f"Improved feature extraction completed in "
+        f"{time.time() - t0:.2f} seconds."
+    )
+    return X
 
 FEATURE_NAMES = [
     "URL_Length", "No_of_Dots", "No_of_Hyphens", "No_of_Digits",
@@ -150,8 +159,7 @@ FEATURE_NAMES = [
     "Domain_Length", "Subdomain_Count", "Path_Length", "Query_Length",
     "Fragment_Length", "Path_Depth", "Digit_Ratio", "Special_Character_Count",
     "Suspicious_Keyword_Count", "Shortening_Service", "Punycode_Indicator",
-    "Port_Presence", "Double_Slash_Redirect", "WWW_Indicator",
-    "IP_Address_Indicator", "URL_Entropy"
+    "Port_Presence", "Double_Slash_Redirect", "WWW_Indicator", "URL_Entropy"
 ]
 
 
@@ -160,7 +168,7 @@ def train_and_save_model():
     print(" Starting Notebook Improved LightGBM Training (Model 2)")
     print("=" * 70)
 
-    target_csv = DATASET_PATH_ALT if os.path.exists(DATASET_PATH_ALT) else DATASET_PATH
+    target_csv = DATASET_PATH
     if not os.path.exists(target_csv):
         print(f"Error: Dataset CSV file not found at {target_csv}")
         return
@@ -169,11 +177,28 @@ def train_and_save_model():
     df = pd.read_csv(target_csv, encoding='latin-1')
     
     df.columns = ['URL', 'Label']
-    df = df.dropna(subset=['URL', 'Label']).reset_index(drop=True)
-    df = df.drop_duplicates()
-    print(f"Dataset loaded: {len(df):,} total unique URL entries.")
+    df = df.dropna(subset=["URL", "Label"]).copy()
+    df["URL"] = df["URL"].astype(str).str.strip()
+    df = df[df["URL"] != ""].copy()
 
-    df['Label'] = df['Label'].astype(str).str.lower().apply(lambda l: 1 if 'bad' in l or 'phish' in l or '1' in l else 0)
+    df = df.drop_duplicates(subset=["URL", "Label"])
+
+    conflicting_urls = df.groupby("URL")["Label"].nunique()
+    conflicting_urls = conflicting_urls[conflicting_urls > 1].index
+
+    print(f"Conflicting URLs removed: {len(conflicting_urls):,}")
+    df = df[~df["URL"].isin(conflicting_urls)].copy()
+    df = df.drop_duplicates(subset=["URL"]).reset_index(drop=True)
+
+    print(f"Dataset loaded: {len(df):,} unique URLs after cleaning.")
+
+    df["Label"] = (
+    df["Label"].astype(str).str.strip().str.lower()
+    .map({"good": 0, "bad": 1})
+    )
+    
+    df = df.dropna(subset=["Label"]).copy()
+    df["Label"] = df["Label"].astype(int)
 
     print(f"Training on full dataset: {len(df):,} total URL samples...")
     X = extract_improved_features_dataframe(df)
@@ -216,13 +241,9 @@ def train_and_save_model():
     print("-" * 40 + "\n")
 
     os.makedirs(MODEL_DIR, exist_ok=True)
+
     with open(MODEL_PATH, "wb") as f:
-        pickle.dump({
-            "model": model,
-            "feature_names": FEATURE_NAMES,
-            "accuracy": acc,
-            "trained_at": time.strftime("%Y-%m-%d %H:%M:%S")
-        }, f)
+        pickle.dump(model, f)
 
     print(f"Trained model weights successfully saved to:\n   {MODEL_PATH}")
     print("=" * 70)

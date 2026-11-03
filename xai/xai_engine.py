@@ -1,8 +1,15 @@
+
 import os
 import joblib
 import pandas as pd
 import shap
 
+from backend.feature_extractor import (
+    extract_features,
+    extract_features_26,
+    FEATURE_NAMES as FEATURE_NAMES_11,
+    FEATURE_NAMES_26,
+)
 
 # --------------------------------------------------
 # 1. Project paths
@@ -10,43 +17,55 @@ import shap
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-MODEL_PATH = os.path.join(
+
+MODEL_PATH_11 = os.path.join(
     BASE_DIR,
     "models",
     "lightgbm",
-    "lightgbm_model.pkl"
+    "lightgbm_model.pkl",
 )
 
-FEATURE_NAMES = [
-    "URL_Length",
-    "No_of_Dots",
-    "No_of_Hyphens",
-    "No_of_Digits",
-    "Has_HTTPS",
-    "No_of_Slashes",
-    "No_of_Underscores",
-    "No_of_QuestionMarks",
-    "No_of_EqualSigns",
-    "No_of_At",
-    "Has_IP",
-]
+MODEL_PATH_26 = os.path.join(
+    BASE_DIR,
+    "models",
+    "lightgbm",
+    "lightgbm_model_26_parity_candidate.pkl",
+)
 
-# --------------------------------------------------
-# 2. Load model
-# --------------------------------------------------
 
-model = joblib.load(MODEL_PATH)
+def load_model_for_feature_count(feature_count):
+    """Load the model matching the requested feature count."""
+    if feature_count == 11:
+        model_path = MODEL_PATH_11
+        expected_names = FEATURE_NAMES_11
+    elif feature_count == 26:
+        model_path = MODEL_PATH_26
+        expected_names = FEATURE_NAMES_26
+    else:
+        raise ValueError(
+            f"Unsupported feature count: {feature_count}. "
+            "Expected 11 or 26."
+        )
 
-# --------------------------------------------------
-# 4. Verify model and features
-# --------------------------------------------------
+    loaded_model = joblib.load(model_path)
 
-if len(FEATURE_NAMES) != model.n_features_in_:
-    raise ValueError(
-        f"Feature mismatch: model expects "
-        f"{model.n_features_in_} features, but "
-        f"{len(FEATURE_NAMES)} feature names were found."
-    )
+    if loaded_model.n_features_in_ != len(expected_names):
+        raise ValueError(
+            f"Model at {model_path} expects "
+            f"{loaded_model.n_features_in_} features, "
+            f"but {len(expected_names)} were configured."
+        )
+
+    return loaded_model, expected_names
+
+
+# Keep the original model active by default.
+model, FEATURE_NAMES = load_model_for_feature_count(11)
+explainer = shap.TreeExplainer(model)
+
+print("XAI Engine loaded successfully")
+print("Active model:", MODEL_PATH_11)
+print("Model features:", model.n_features_in_)
 
 
 # --------------------------------------------------
@@ -63,126 +82,95 @@ print("Feature names:", len(FEATURE_NAMES))
 # 6. Analyze a feature vector
 # --------------------------------------------------
 
-def analyze_lightgbm(features):
-    """
-    Run LightGBM prediction and generate SHAP-based explanation.
 
-    Parameters:
-        features: list, numpy array, or dictionary containing 27 features
+def analyze_lightgbm(features, feature_count=None):
+    """Analyze a URL or feature vector using the matching LightGBM model."""
 
-    Returns:
-        Dictionary containing prediction, probabilities,
-        confidence, risk, and SHAP feature contributions.
-    """
-
-    # Convert dictionary input into the correct feature order
-    
-    # Convert a URL string into the 11 features expected by LightGBM.
+    # Determine which feature extractor and model to use.
     if isinstance(features, str):
-        from backend.feature_extractor import extract_features
+        selected_count = feature_count or 11
 
-        features = extract_features(features)
+        if selected_count == 11:
+            features = extract_features(features)
+        elif selected_count == 26:
+            features = extract_features_26(features)
+        else:
+            raise ValueError(
+                f"Unsupported feature count: {selected_count}"
+            )
 
+    elif isinstance(features, dict):
+        selected_count = feature_count or len(features)
+
+    else:
+        selected_count = feature_count or len(features)
+
+    # Load the model and feature names matching this input.
+    selected_model, selected_names = load_model_for_feature_count(
+        selected_count
+    )
+
+    # Ensure the supplied features match the selected model.
     if isinstance(features, dict):
-        features = [features[name] for name in FEATURE_NAMES]
+        missing = [name for name in selected_names if name not in features]
+        if missing:
+            raise ValueError(f"Missing required features: {missing}")
 
-    # Ensure exactly 11 values are supplied.
-    if len(features) != len(FEATURE_NAMES):
+        feature_values = [features[name] for name in selected_names]
+
+    else:
+        feature_values = list(features)
+
+    if len(feature_values) != len(selected_names):
         raise ValueError(
-            f"Expected {len(FEATURE_NAMES)} features, "
-            f"but received {len(features)}."
+            f"Expected {len(selected_names)} features, "
+            f"received {len(feature_values)}."
         )
 
-    X = pd.DataFrame([features], columns=FEATURE_NAMES)
+    X = pd.DataFrame([feature_values], columns=selected_names)
 
-
-    # --------------------------------------------------
-    # Prediction probability
-    # --------------------------------------------------
-
-    probabilities = model.predict_proba(X)[0]
-
+    # Predict using the selected model.
+    probabilities = selected_model.predict_proba(X)[0]
     phishing_probability = float(probabilities[1])
     legitimate_probability = float(probabilities[0])
 
-    # --------------------------------------------------
-    # Prediction
-    # --------------------------------------------------
+    prediction_value = int(selected_model.predict(X)[0])
+    prediction = "Phishing" if prediction_value == 1 else "Legitimate"
 
-    prediction = int(model.predict(X)[0])
+    # Calculate SHAP explanations for this model.
+    selected_explainer = shap.TreeExplainer(selected_model)
+    shap_values = selected_explainer(X)
+    values = shap_values.values
 
-    if prediction == 1:
-        prediction_label = "Phishing"
-    else:
-        prediction_label = "Legitimate"
+    if values.ndim == 3:
+        values = values[0, :, 1]
+    elif values.ndim == 2:
+        values = values[0]
 
-    # --------------------------------------------------
-    # Confidence
-    # --------------------------------------------------
+    values = [float(value) for value in values]
 
-    confidence = max(
-        phishing_probability,
-        legitimate_probability
+    # Rank features by absolute SHAP contribution.
+    contributions = sorted(
+        zip(selected_names, values),
+        key=lambda item: abs(item[1]),
+        reverse=True,
     )
 
-    # --------------------------------------------------
-    # SHAP values
-    # --------------------------------------------------
+    top_features = [
+        {
+            "feature": name,
+            "shap_value": value,
+            "impact": "increases phishing risk"
+            if value > 0
+            else "decreases phishing risk",
+        }
+        for name, value in contributions[:5]
+    ]
 
-    shap_values = explainer.shap_values(X)
-
-    # Handle different SHAP output formats
-    if isinstance(shap_values, list):
-        shap_for_phishing = shap_values[1][0]
-    else:
-        shap_for_phishing = shap_values[0]
-
-    # --------------------------------------------------
-    # Create feature contribution list
-    # --------------------------------------------------
-
-    contributions = []
-
-    for feature, value, shap_value in zip(
-        FEATURE_NAMES,
-        features,
-        shap_for_phishing
-    ):
-        contributions.append({
-            "feature": feature,
-            "value": float(value),
-            "shap_value": float(shap_value)
-        })
-
-    # Sort by absolute SHAP importance
-    contributions.sort(
-        key=lambda x: abs(x["shap_value"]),
-        reverse=True
-    )
-
-    # Top 5 features
-    top_features = contributions[:5]
-
-    # --------------------------------------------------
-    # SHAP evidence
-    # --------------------------------------------------
-
-    total_abs_shap = sum(
-        abs(item["shap_value"])
-        for item in contributions
-    )
-
-    if total_abs_shap > 0:
-        shap_evidence = sum(
-            abs(item["shap_value"])
-            for item in top_features
-        ) / total_abs_shap
-    else:
-        shap_evidence = 0.0
-
-    # --------------------------------------------------
-    # Risk level
-    # --------------------------------------------------
+    total_abs = sum(abs(value) for value in values)
+    
+    top_abs = sum(abs(value) for _, value in contributions[:5])
+    shap_evidence = top_abs / total_abs if total_abs else 0.0
 
     if phishing_probability >= 0.75:
         risk = "High"
@@ -191,17 +179,16 @@ def analyze_lightgbm(features):
     else:
         risk = "Low"
 
-    # --------------------------------------------------
-    # Final result
-    # --------------------------------------------------
-
     return {
-        "prediction": prediction_label,
-        "prediction_value": prediction,
+        "prediction": prediction,
+        "prediction_value": prediction_value,
         "phishing_probability": phishing_probability,
         "legitimate_probability": legitimate_probability,
-        "confidence": confidence,
+        "confidence": max(
+            phishing_probability,
+            legitimate_probability,
+        ),
         "risk": risk,
         "shap_evidence": float(shap_evidence),
-        "shap_top_features": top_features
+        "shap_top_features": top_features,
     }
