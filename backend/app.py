@@ -16,6 +16,7 @@ This backend server handles:
 """
 
 import os
+import hmac
 from pyexpat import features
 import re
 import math
@@ -56,6 +57,18 @@ except Exception as shap_import_error:
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scan_history.db")
 
+# Optional protection for clearing scan history. If PHISHGUARD_ADMIN_KEY is not set,
+# behaviour is exactly as before (open). Set it as a host secret on a public deployment.
+ADMIN_KEY = os.environ.get("PHISHGUARD_ADMIN_KEY", "").strip()
+
+
+def _admin_authorized():
+    """True when no admin key is configured, or the request supplies the right one."""
+    if not ADMIN_KEY:
+        return True
+    supplied = request.headers.get("X-Admin-Key", "")
+    return hmac.compare_digest(supplied.encode("utf-8"), ADMIN_KEY.encode("utf-8"))
+
 # Initialize Flask application serving root directory static files
 app = Flask(__name__, static_folder=None)
 SAFE_STATIC_SUFFIXES = {".html", ".css", ".js", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".woff", ".woff2", ".ttf", ".otf"}
@@ -64,7 +77,7 @@ BLOCKED_STATIC_DIRS = {".git", "backend", "dataset", "models", "venv", "venv312"
 @app.after_request
 def add_cors_headers(response):
     response.headers['Access-Control-Allow-Origin'] = '*'
-    response.headers['Access-Control-Allow-Headers'] = 'Content-Type,Authorization'
+    response.headers['Access-Control-Allow-Headers'] = 'Content-Type,Authorization,X-Admin-Key'
     response.headers['Access-Control-Allow-Methods'] = 'GET,POST,DELETE,OPTIONS'
     return response
 
@@ -701,6 +714,8 @@ def scan_url_api():
 def scan_history_api():
     """Returns or clears historical scan logs from SQLite database."""
     if request.method == 'DELETE':
+        if not _admin_authorized():
+            return jsonify({"status": "error", "message": "Admin key required to clear scan history."}), 401
         conn = sqlite3.connect(DB_PATH)
         cursor = conn.cursor()
         cursor.execute("DELETE FROM scan_history")

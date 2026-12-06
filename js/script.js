@@ -1028,7 +1028,24 @@ function initHistoryTableActions() {
                 try {
                     const apiEndpoint = localStorage.getItem('phishguard_api_endpoint') || '/api/scan';
                     const historyUrl = apiEndpoint.replace('/scan', '/history');
-                    await fetch(historyUrl, { method: 'DELETE' });
+                    const savedAdminKey = sessionStorage.getItem('phishguard_admin_key') || '';
+                    let clearResp = await fetch(historyUrl, {
+                        method: 'DELETE',
+                        headers: savedAdminKey ? { 'X-Admin-Key': savedAdminKey } : {}
+                    });
+                    if (clearResp.status === 401) {
+                        const enteredKey = window.prompt('Enter the admin key to clear the server scan history:');
+                        if (enteredKey) {
+                            sessionStorage.setItem('phishguard_admin_key', enteredKey);
+                            clearResp = await fetch(historyUrl, { method: 'DELETE', headers: { 'X-Admin-Key': enteredKey } });
+                            if (clearResp.status === 401) {
+                                sessionStorage.removeItem('phishguard_admin_key');
+                                alert('Incorrect admin key. Server scan history was not cleared.');
+                            }
+                        } else {
+                            alert('Admin key required. Server scan history was not cleared.');
+                        }
+                    }
                 } catch (e) {}
 
                 if (tbody) {
@@ -1103,7 +1120,7 @@ function initSettingsForm() {
         languageSelect.value = localStorage.getItem('phishguard_language') || 'en';
     }
     if (apiEndpointInput) {
-        apiEndpointInput.value = localStorage.getItem('phishguard_api_endpoint') || 'http://127.0.0.1:5000/api/scan';
+        apiEndpointInput.value = localStorage.getItem('phishguard_api_endpoint') || '/api/scan';
     }
 
     settingsForm.addEventListener('submit', (e) => {
@@ -1263,7 +1280,7 @@ async function runSimulatedScan(targetUrl) {
     playCyberAudio('scan');
 
     try {
-        const apiEndpoint = localStorage.getItem('phishguard_api_endpoint') || 'http://127.0.0.1:5000/api/scan';
+        const apiEndpoint = localStorage.getItem('phishguard_api_endpoint') || '/api/scan';
         const response = await fetch(`${apiEndpoint}?url=${encodeURIComponent(targetUrl)}&source=Extension`);
         const data = await response.json();
 
@@ -1319,7 +1336,7 @@ async function runSimulatedScan(targetUrl) {
 
     } catch (err) {
         if (simTitle) simTitle.textContent = "Backend Offline";
-        if (simSub) simSub.textContent = "Ensure Python Flask app is running at http://127.0.0.1:5000";
+        if (simSub) simSub.textContent = "Ensure the PhishGuard backend server is running and reachable";
     }
 }
 

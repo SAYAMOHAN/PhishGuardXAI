@@ -1,5 +1,9 @@
 // PhishGuard AI Extension Toolbar Popup Logic
 
+// Backend server address. For a deployed site, change ONLY this line to your public URL
+// (keep it identical to BACKEND_BASE_URL in background.js), then reload the extension.
+const BACKEND_BASE_URL = "http://127.0.0.1:5000";
+
 document.addEventListener("DOMContentLoaded", () => {
     const currentUrlEl = document.getElementById("current-url");
     const verdictCard = document.getElementById("verdict-card");
@@ -29,7 +33,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     btnDashboard.addEventListener("click", () => {
-        chrome.tabs.create({ url: "http://127.0.0.1:5000" });
+        chrome.tabs.create({ url: BACKEND_BASE_URL });
     });
 
     function loadTabStatus(forceRescan = false) {
@@ -53,7 +57,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 renderVerdict(response.data);
             } else {
                 // Fetch directly from backend API
-                fetch(`http://127.0.0.1:5000/api/scan?url=${encodeURIComponent(currentUrl)}&source=Extension`)
+                fetch(`${BACKEND_BASE_URL}/api/scan?url=${encodeURIComponent(currentUrl)}&source=Extension`)
                     .then(res => {
                         if (!res.ok) throw new Error(`Scan endpoint returned HTTP ${res.status}`);
                         return res.json();

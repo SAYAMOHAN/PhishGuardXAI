@@ -3,7 +3,10 @@
 // Real-time tab monitoring and background multi-model API classification
 // =============================================================================
 
-const API_BASE_URL = "http://127.0.0.1:5000/api/scan";
+// Backend server address. For a deployed site, change ONLY this line to your public URL
+// (for example "https://YOUR-USERNAME-phishguard-ai.hf.space"), then reload the extension.
+const BACKEND_BASE_URL = "http://127.0.0.1:5000";
+const API_BASE_URL = BACKEND_BASE_URL + "/api/scan";
 const scanInFlightByTab = new Map();
 const scheduledScanByTab = new Map();
 const lastSuccessfulScanByTab = new Map();
@@ -95,7 +98,8 @@ function isSearchResultsPage(url) {
 }
 
 function shouldSkipUrl(url) {
-    return url.includes("127.0.0.1") || 
+    return url.startsWith(BACKEND_BASE_URL) ||
+           url.includes("127.0.0.1") || 
            url.includes("localhost") || 
            url.startsWith("chrome://") || 
            url.startsWith("chrome-extension://") ||
