@@ -1,0 +1,37 @@
+{
+  "evaluation_date": "2026-11-10",
+  "checkpoint": "models/bert/saved_model",
+  "checkpoint_files_sha256": {
+    "model.safetensors": "94B8C0A2C9720269827884EE3E930403F95B63A723A4F3E034FE8C63DBF66C70",
+    "tokenizer.json": "C3BBEAC7C7669EC478D44BAC871031A47B39935533558D252D5B7699E7D4D457",
+    "tokenizer_config.json": "889EA388C41B64D1413733D6C6D46634FBE6119EC563912C8E11099D7949963C"
+  },
+  "dataset": "dataset/phishing_site_urls.csv",
+  "dataset_sha256": "B1A7C26B354632C80817E10AF154C4E5007F9480FB43A8AC2730491500FA2780",
+  "dataset_bytes": 31567326,
+  "preprocessing": "Drop missing/unsupported labels, remove conflicting URLs and duplicate URLs, map good=0 and bad=1, exclude hosts in the BERT training manifest, stratified cap at 8,000 rows (seed 42), then hostname-grouped 80/20 test split (seed 42) and 80/20 train/validation split (seed 43).",
+  "train_rows": 5123,
+  "validation_rows": 1279,
+  "test_rows": 1598,
+  "test_good": 1090,
+  "test_phishing": 508,
+  "test_unique_hostnames": 1498,
+  "train_test_hostname_overlap": 0,
+  "threshold": 0.5,
+  "accuracy": 0.9387,
+  "precision": 0.9638,
+  "recall": 0.8386,
+  "f1": 0.8968,
+  "roc_auc": 0.977,
+  "confusion_matrix_good_bad_rows_predicted_good_bad_columns": [
+    [
+      1074,
+      16
+    ],
+    [
+      82,
+      426
+    ]
+  ],
+  "note": "Fresh inference with the active checkpoint on the dataset snapshot identified above. The older evaluation_metrics.json records 1,604 test rows and corresponds to a different data snapshot/split. This file preserves the current snapshot metrics without overwriting the historical record."
+}

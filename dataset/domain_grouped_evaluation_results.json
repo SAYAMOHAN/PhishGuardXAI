@@ -1,0 +1,28 @@
+{
+  "split": "GroupShuffleSplit by normalized hostname; test_size=0.20; random_state=42",
+  "threshold": 0.5,
+  "cleaned_rows": 506374,
+  "unique_hostnames": 190149,
+  "train_rows": 416676,
+  "test_rows": 89698,
+  "train_label_counts": {
+    "0": 324547,
+    "1": 92129
+  },
+  "test_label_counts": {
+    "0": 68331,
+    "1": 21367
+  },
+  "hostname_overlap": 0,
+  "accuracy": 0.884523623715133,
+  "precision": 0.8365225897169407,
+  "recall": 0.6403800252726166,
+  "f1": 0.7254267840101792,
+  "roc_auc": 0.9257755336918678,
+  "confusion_matrix_tn_fp_fn_tp": [
+    65657,
+    2674,
+    7684,
+    13683
+  ]
+}

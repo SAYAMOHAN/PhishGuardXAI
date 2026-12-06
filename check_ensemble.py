@@ -2,7 +2,7 @@
 
 from models.bert.predict import predict_bert
 from models.gnn.predict import predict_gnn
-from backend.feature_extractor import extract_features, FEATURE_NAMES
+from backend.feature_extractor import extract_features_26, FEATURE_NAMES_26
 from backend.services.prediction_service import model
 from backend.services.risk_engine import risk_engine
 
@@ -16,11 +16,13 @@ for url in urls:
     p_bert = float(predict_bert(url))
     p_gnn = float(predict_gnn(url))
 
-    features = extract_features(url)
+    features = extract_features_26(url)
+
     X = pd.DataFrame(
-        [[features[name] for name in FEATURE_NAMES]],
-        columns=FEATURE_NAMES,
+        [[features[name] for name in FEATURE_NAMES_26]],
+        columns=FEATURE_NAMES_26,
     )
+
     p_lgbm = float(model.predict_proba(X)[0][1])
 
     result = risk_engine.evaluate_risk(

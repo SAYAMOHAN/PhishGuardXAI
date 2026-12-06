@@ -22,6 +22,11 @@ from torch_geometric.nn import GCNConv
 
 
 ROOT = Path(__file__).resolve().parents[2]
+import sys
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from backend.feature_extractor import FEATURE_NAMES_26, extract_features_26
+
 DATA_DIR = ROOT / "models" / "gnn" / "data"
 OUTPUT_DIR = ROOT / "models" / "gnn" / "saved_model"
 SEED = 42
@@ -35,28 +40,11 @@ torch.manual_seed(SEED)
 
 
 def make_features(df):
-    """Create URL-only features without using labels."""
-    urls = df["URL"].fillna("").astype(str)
-    hosts = df["hostname"].fillna("").astype(str)
-
-    features = pd.DataFrame(index=df.index)
-    features["url_length"] = urls.str.len()
-    features["dot_count"] = urls.str.count(r"\.")
-    features["hyphen_count"] = urls.str.count("-")
-    features["digit_count"] = urls.str.count(r"\d")
-    features["slash_count"] = urls.str.count("/")
-    features["question_count"] = urls.str.count(r"\?")
-    features["equals_count"] = urls.str.count("=")
-    features["at_count"] = urls.str.count("@")
-    features["https"] = urls.str.lower().str.startswith("https://").astype(int)
-    features["hostname_length"] = hosts.str.len()
-    features["subdomain_parts"] = hosts.str.count(r"\.")
-    features["ip_address"] = hosts.str.fullmatch(
-        r"(?:\d{1,3}\.){3}\d{1,3}"
-    ).astype(int)
-
-    return features.replace([np.inf, -np.inf], np.nan).fillna(0).to_numpy(
-        dtype=np.float32
+    """Extract the same 26 lexical URL features used by the live backend."""
+    rows = [extract_features_26(url) for url in df["URL"].fillna("").astype(str)]
+    return np.asarray(
+        [[row[name] for name in FEATURE_NAMES_26] for row in rows],
+        dtype=np.float32,
     )
 
 
@@ -77,15 +65,12 @@ class URLGCN(nn.Module):
 
 def main():
     nodes_path = DATA_DIR / "url_nodes.csv"
-    edges_path = DATA_DIR / "edge_index.csv"
-
-    if not nodes_path.exists() or not edges_path.exists():
+    if not nodes_path.exists():
         raise FileNotFoundError(
-            "Graph files missing. Run models/gnn/build_graph.py first."
+            "URL node data missing. Run models/gnn/build_graph.py first."
         )
 
     nodes = pd.read_csv(nodes_path)
-    edges = pd.read_csv(edges_path)
 
     # Labels: good=0, bad=1
     y = nodes["label_id"].to_numpy(dtype=np.int64)
@@ -126,33 +111,11 @@ def main():
     scaler.fit(raw_features[train_idx])
     x = scaler.transform(raw_features).astype(np.float32)
 
-    # Retain only edges within each split. This prevents message passing
-    # across train/validation/test boundaries.
-    src = edges["source"].to_numpy(dtype=np.int64)
-    dst = edges["target"].to_numpy(dtype=np.int64)
-
-    split_id = np.full(len(nodes), -1, dtype=np.int8)
-    split_id[train_idx] = 0
-    split_id[val_idx] = 1
-    split_id[test_idx] = 2
-
-    same_split = split_id[src] == split_id[dst]
-    src = src[same_split]
-    dst = dst[same_split]
-    edge_index = torch.tensor(
-        np.vstack([src, dst]), dtype=torch.long
-    )
-
-    # Add self-loops for nodes without usable neighbors.
+    # New/unknown hosts have no neighbors at scan time. Train and evaluate
+    # every URL as an isolated graph so training matches live inference.
     self_nodes = np.arange(len(nodes), dtype=np.int64)
-    edge_index = torch.cat(
-        [
-            edge_index,
-            torch.tensor(
-                np.vstack([self_nodes, self_nodes]), dtype=torch.long
-            ),
-        ],
-        dim=1,
+    edge_index = torch.tensor(
+        np.vstack([self_nodes, self_nodes]), dtype=torch.long
     )
 
     device = torch.device("cpu")
@@ -173,7 +136,11 @@ def main():
     optimizer = torch.optim.Adam(
         model.parameters(), lr=LEARNING_RATE, weight_decay=5e-4
     )
-    criterion = nn.CrossEntropyLoss()
+    class_counts = np.bincount(y[train_idx], minlength=2).astype(np.float32)
+    class_weights = len(train_idx) / (2.0 * np.maximum(class_counts, 1.0))
+    criterion = nn.CrossEntropyLoss(
+        weight=torch.tensor(class_weights, dtype=torch.float32, device=device)
+    )
 
     best_val_f1 = -1.0
     best_state = None
@@ -243,7 +210,9 @@ def main():
         "selected_threshold": float(best_threshold),
         "seed": SEED,
         "nodes": int(len(nodes)),
-        "directed_edges_before_split_filter": int(len(edges)),
+        "inference_graph": "one URL node with self-loop; no live DOM graph",
+        "input_feature_count": len(FEATURE_NAMES_26),
+        "class_weights": class_weights.tolist(),
         "train_nodes": int(len(train_idx)),
         "validation_nodes": int(len(val_idx)),
         "test_nodes": int(len(test_idx)),
@@ -269,8 +238,8 @@ def main():
             test_true, test_pred, labels=[0, 1]
         ).tolist(),
         "note": (
-            "Experimental URL GCN; hostname-grouped split; "
-            "edges crossing splits removed; CPU training."
+            "URL-feature GCN candidate; hostname-grouped split; isolated-node "
+            "training mirrors live inference; class-weighted loss; CPU training."
         ),
     }
 
@@ -281,26 +250,22 @@ def main():
             "decision_threshold": float(best_threshold),
             "input_channels": data.num_node_features,
             "hidden_channels": HIDDEN_CHANNELS,
-            "feature_names": [
-                "url_length", "dot_count", "hyphen_count", "digit_count",
-                "slash_count", "question_count", "equals_count", "at_count",
-                "https", "hostname_length", "subdomain_parts", "ip_address",
-            ],
+            "feature_names": FEATURE_NAMES_26,
             "scaler_mean": scaler.mean_.tolist(),
             "scaler_scale": scaler.scale_.tolist(),
             "seed": SEED,
         },
-        OUTPUT_DIR / "url_gcn.pt",
+        OUTPUT_DIR / "url_gcn_candidate.pt",
     )
 
-    metrics_path = OUTPUT_DIR / "evaluation_metrics.json"
+    metrics_path = OUTPUT_DIR / "evaluation_metrics_candidate.json"
     metrics_path.write_text(
         json.dumps(metrics, indent=2), encoding="utf-8"
     )
 
     print("\nTest metrics:")
     print(json.dumps(metrics, indent=2))
-    print(f"\nSaved model: {OUTPUT_DIR / 'url_gcn.pt'}")
+    print(f"\nSaved candidate model: {OUTPUT_DIR / 'url_gcn_candidate.pt'}")
     print(f"Saved metrics: {metrics_path}")
 
 

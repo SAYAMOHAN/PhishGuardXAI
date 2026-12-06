@@ -13,12 +13,25 @@
         }
     });
 
+    function formatProbability(value) {
+        const probability = Number(value);
+        if (!Number.isFinite(probability)) return "Unavailable";
+        const percent = Math.max(0, Math.min(100, probability * 100));
+        if (percent === 0) return "0%";
+        return `${percent < 1 ? percent.toFixed(2) : percent.toFixed(1)}%`;
+    }
+
     function renderSecurityPopup(data) {
         // Remove existing popup if any
         const existing = document.getElementById("phishguard-alert-banner");
         if (existing) existing.remove();
 
-        let rawDecision = data.decision || data.verdict || "SAFE";
+        const probabilities = data && [data.bert_probability, data.gnn_probability, data.lightgbm_probability];
+        const validProbabilities = Array.isArray(probabilities) && probabilities.every(
+            value => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
+        );
+        if (!data || typeof data !== "object" || (!data.decision && !data.verdict) || !validProbabilities || !Number.isFinite(data.risk_score)) return;
+        let rawDecision = data.decision || data.verdict;
         let level = "SAFE";
         if (typeof rawDecision === 'string') {
             level = rawDecision;
@@ -128,6 +141,7 @@
                 }
                 .pg-score-box label { font-size: 10px; color: #64748b; display: block; text-transform: uppercase; }
                 .pg-score-box span { font-size: 13px; font-weight: 700; color: #00f2fe; }
+                .pg-calibration-note { font-size: 10px; color: #94a3b8; line-height: 1.4; margin: -5px 0 12px; }
                 .pg-bar-wrap {
                     background: rgba(255,255,255,0.1);
                     height: 6px;
@@ -180,21 +194,26 @@
 
             <div class="pg-scores">
                 <div class="pg-score-box">
-                    <label>BERT</label>
-                    <span>${Math.round((data.bert_probability || 0) * 100)}%</span>
+                    <label>${data.bert_probability_calibrated ? 'BERT (calibrated)' : 'BERT'}</label>
+                    <span>${formatProbability(data.bert_probability)}</span>
                 </div>
                 <div class="pg-score-box">
                     <label>GNN</label>
-                    <span>${Math.round((data.gnn_probability || 0) * 100)}%</span>
+                    <span>${formatProbability(data.gnn_probability)}</span>
                 </div>
                 <div class="pg-score-box">
                     <label>LightGBM</label>
-                    <span>${Math.round((data.lightgbm_probability || 0) * 100)}%</span>
+                    <span>${formatProbability(data.lightgbm_probability)}</span>
                 </div>
+            </div>
+            <div class="pg-calibration-note">
+                ${data.bert_probability_calibrated && Number.isFinite(data.raw_bert_probability)
+                    ? `BERT calibrated score; original model score: ${formatProbability(data.raw_bert_probability)}.`
+                    : 'BERT score is raw; calibration is unavailable.'}
             </div>
 
             <div style="display:flex; justify-content:space-between; font-size:11px; color:#94a3b8; margin-bottom:4px;">
-                <span>Adaptive Risk Score</span>
+                <span>Model Ensemble Risk Score</span>
                 <span style="font-weight:700; color:#fff;">${riskScore.toFixed(1)}/100</span>
             </div>
             <div class="pg-bar-wrap">

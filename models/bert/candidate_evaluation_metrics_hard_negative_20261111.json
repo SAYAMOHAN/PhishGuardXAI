@@ -1,0 +1,216 @@
+{
+  "accuracy": 0.9510050251256281,
+  "precision": 0.9451476793248945,
+  "recall": 0.896,
+  "f1": 0.919917864476386,
+  "roc_auc": 0.982117216117216,
+  "confusion_matrix": [
+    [
+      533,
+      13
+    ],
+    [
+      26,
+      224
+    ]
+  ],
+  "best_validation_f1": 0.9387755102040817,
+  "test_rows": 796,
+  "training_rows": 2572,
+  "validation_rows": 640,
+  "seed": 42,
+  "max_length": 96,
+  "epochs": 1,
+  "hard_negative_training_rows": 8,
+  "hard_negative_loss_weight": 20.0,
+  "hard_negative_holdout_domains": [
+    "github.com",
+    "paypal.com"
+  ],
+  "safe_seed_holdout_baseline": {
+    "rows": 7,
+    "mean_phishing_probability": 0.8557196855545044,
+    "false_positive_rate_at_0_5": 0.8571428571428571,
+    "predictions": [
+      {
+        "url": "https://github.com/login?passkey=true",
+        "phishing_probability": 0.99659663438797,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://docs.github.com/en/authentication",
+        "phishing_probability": 0.0026458497159183025,
+        "predicted_label": "good"
+      },
+      {
+        "url": "https://developer.paypal.com/api/rest",
+        "phishing_probability": 0.9981867671012878,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://developer.paypal.com/api/make-api-requests",
+        "phishing_probability": 0.9980841875076294,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://api-m.sandbox.paypal.com/v1/oauth2/token",
+        "phishing_probability": 0.9983330368995667,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://developer.paypal.com/api/rest/current-resources/",
+        "phishing_probability": 0.998119056224823,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://developer.paypal.com/api/handle-api-responses/",
+        "phishing_probability": 0.9980723857879639,
+        "predicted_label": "bad"
+      }
+    ]
+  },
+  "safe_seed_holdout_candidate": {
+    "rows": 7,
+    "mean_phishing_probability": 0.821658730506897,
+    "false_positive_rate_at_0_5": 0.8571428571428571,
+    "predictions": [
+      {
+        "url": "https://github.com/login?passkey=true",
+        "phishing_probability": 0.9824351668357849,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://docs.github.com/en/authentication",
+        "phishing_probability": 0.0038095267955213785,
+        "predicted_label": "good"
+      },
+      {
+        "url": "https://developer.paypal.com/api/rest",
+        "phishing_probability": 0.9861111640930176,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://developer.paypal.com/api/make-api-requests",
+        "phishing_probability": 0.9407769441604614,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://api-m.sandbox.paypal.com/v1/oauth2/token",
+        "phishing_probability": 0.9965445399284363,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://developer.paypal.com/api/rest/current-resources/",
+        "phishing_probability": 0.9218690991401672,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://developer.paypal.com/api/handle-api-responses/",
+        "phishing_probability": 0.9200648069381714,
+        "predicted_label": "bad"
+      }
+    ]
+  },
+  "safe_seed_training_examples_before": {
+    "rows": 8,
+    "mean_phishing_probability": 0.6149096488952637,
+    "false_positive_rate_at_0_5": 0.625,
+    "predictions": [
+      {
+        "url": "https://mail.google.com/mail/u/0/#inbox",
+        "phishing_probability": 0.9287240505218506,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://myaccount.google.com/",
+        "phishing_probability": 0.0008950926712714136,
+        "predicted_label": "good"
+      },
+      {
+        "url": "https://support.google.com/accounts/answer/76194?hl=en",
+        "phishing_probability": 0.009993038140237331,
+        "predicted_label": "good"
+      },
+      {
+        "url": "https://www.virustotal.com/gui/my-apikey",
+        "phishing_probability": 0.9919809103012085,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://www.virustotal.com/gui/home/upload",
+        "phishing_probability": 0.9953994154930115,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://docs.virustotal.com/reference/authentication",
+        "phishing_probability": 0.9955306649208069,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://docs.virustotal.com/docs/api-overview",
+        "phishing_probability": 0.9925589561462402,
+        "predicted_label": "bad"
+      },
+      {
+        "url": "https://docs.virustotal.com/docs/please-give-me-an-api-key",
+        "phishing_probability": 0.00419509457424283,
+        "predicted_label": "good"
+      }
+    ]
+  },
+  "safe_seed_training_examples_after": {
+    "rows": 8,
+    "mean_phishing_probability": 0.004103149753063917,
+    "false_positive_rate_at_0_5": 0.0,
+    "predictions": [
+      {
+        "url": "https://mail.google.com/mail/u/0/#inbox",
+        "phishing_probability": 0.004427207168191671,
+        "predicted_label": "good"
+      },
+      {
+        "url": "https://myaccount.google.com/",
+        "phishing_probability": 0.004731356631964445,
+        "predicted_label": "good"
+      },
+      {
+        "url": "https://support.google.com/accounts/answer/76194?hl=en",
+        "phishing_probability": 0.0030731866136193275,
+        "predicted_label": "good"
+      },
+      {
+        "url": "https://www.virustotal.com/gui/my-apikey",
+        "phishing_probability": 0.003941637929528952,
+        "predicted_label": "good"
+      },
+      {
+        "url": "https://www.virustotal.com/gui/home/upload",
+        "phishing_probability": 0.008655492216348648,
+        "predicted_label": "good"
+      },
+      {
+        "url": "https://docs.virustotal.com/reference/authentication",
+        "phishing_probability": 0.004080284386873245,
+        "predicted_label": "good"
+      },
+      {
+        "url": "https://docs.virustotal.com/docs/api-overview",
+        "phishing_probability": 0.002299361862242222,
+        "predicted_label": "good"
+      },
+      {
+        "url": "https://docs.virustotal.com/docs/please-give-me-an-api-key",
+        "phishing_probability": 0.0016166706336662173,
+        "predicted_label": "good"
+      }
+    ]
+  },
+  "note": "CPU-sized candidate; hostname-grouped general holdout plus separate GitHub/PayPal safe-URL holdout. Not full-dataset results.",
+  "baseline_same_test_split": {
+    "accuracy": 0.9359296482412061,
+    "precision": 0.9461883408071748,
+    "recall": 0.844,
+    "f1": 0.8921775898520085,
+    "roc_auc": 0.9746813186813187
+  }
+}

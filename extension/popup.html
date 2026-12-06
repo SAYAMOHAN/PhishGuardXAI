@@ -28,16 +28,16 @@
         </div>
 
         <!-- Security Verdict Badge -->
-        <div class="verdict-card safe" id="verdict-card">
-            <div class="verdict-badge" id="verdict-badge">🛡️ SAFE</div>
+        <div class="verdict-card" id="verdict-card">
+            <div class="verdict-badge" id="verdict-badge">⏳ SCANNING</div>
             <div class="verdict-title" id="verdict-title">Analyzing web page...</div>
-            <div class="verdict-subtitle" id="verdict-sub">Multi-model ensemble evaluation running</div>
+            <div class="verdict-subtitle" id="verdict-sub">Waiting for a scan result</div>
         </div>
 
         <!-- Scores & Risk Bar -->
         <div class="scores-grid">
             <div class="score-box">
-                <div class="score-name">BERT</div>
+                <div class="score-name" id="score-name-bert">BERT</div>
                 <div class="score-val" id="score-bert">--%</div>
             </div>
             <div class="score-box">
@@ -53,7 +53,7 @@
         <!-- Adaptive Risk Meter -->
         <div class="risk-section">
             <div class="risk-header">
-                <span>Adaptive Risk Score</span>
+                <span>Model Ensemble Risk Score</span>
                 <span id="risk-score-val">0 / 100</span>
             </div>
             <div class="risk-bar-container">
@@ -69,6 +69,7 @@
             <button class="btn btn-primary" id="btn-recheck">⚡ Rescan Tab</button>
             <button class="btn btn-secondary" id="btn-dashboard">📊 Open Dashboard</button>
         </div>
+        <p class="privacy-note">Online reputation checks may share the full URL with external providers. Avoid private links or URLs containing passwords, session IDs, or personal data.</p>
     </div>
 
     <script src="popup.js"></script>

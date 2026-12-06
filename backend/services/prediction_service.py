@@ -22,14 +22,6 @@ if BASE_DIR not in sys.path:
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-
-# --------------------------------------------------
-# Import the inference bridge
-# --------------------------------------------------
-
-from model_inference_bridge import predict_with_bert_gnn
-
-
 # --------------------------------------------------
 # Imports
 # --------------------------------------------------
@@ -38,6 +30,7 @@ from feature_extractor import (
     extract_features_26,
     FEATURE_NAMES_26,
 )
+from lightgbm_policy import apply_lightgbm_policy
 
 from xai.shap_explainer import (
     explain_prediction,
@@ -93,14 +86,7 @@ def predict_url(url):
 
     features = extract_features_26(url)
 
-<<<<<<< HEAD
     feature_values = [features[name] for name in FEATURE_NAMES_26]
-=======
-    feature_values = [
-        features[name]
-        for name in FEATURE_NAMES
-    ]
->>>>>>> 428dd072eb99bb7095daacdccaf30e48f581076e
 
     X = pd.DataFrame(
         [feature_values],
@@ -114,9 +100,11 @@ def predict_url(url):
 
     probabilities = model.predict_proba(X)[0]
 
-    phishing_probability = float(probabilities[1])
-
-    prediction_value = int(model.predict(X)[0])
+    raw_phishing_probability = float(probabilities[1])
+    raw_prediction_value = int(model.predict(X)[0])
+    phishing_probability, prediction_value, lightgbm_policy = apply_lightgbm_policy(
+        url, raw_phishing_probability, raw_prediction_value
+    )
 
     prediction = (
         "PHISHING" if prediction_value == 1 else "SAFE"
@@ -145,22 +133,11 @@ def predict_url(url):
     shap_evidence = calculate_shap_evidence(features)
 
 
-    # ----------------------------------------------
     # 5. Real BERT and GNN inference
-    # ----------------------------------------------
+    # Use independent model predictions.
 
-    # Raises an error if either model fails.
-    # Do not silently substitute LightGBM probabilities.
-
-    model_outputs = predict_with_bert_gnn(url)
-
-    bert_probability = float(
-        model_outputs["bert_probability"]
-    )
-
-    gnn_probability = float(
-        model_outputs["gnn_probability"]
-    )
+    bert_probability = float(predict_bert(url))
+    gnn_probability = float(predict_gnn(url))
 
     for name, probability in (
         ("BERT", bert_probability),
@@ -172,24 +149,11 @@ def predict_url(url):
                 f"{name} returned an invalid probability"
             )
 
-
     # ----------------------------------------------
-<<<<<<< HEAD
     # 9. Adaptive Risk Engine
     # ----------------------------------------------
-
-    
-    # Use actual independent model predictions.
-    bert_probability = float(predict_bert(url))
-    gnn_probability = float(predict_gnn(url))
-
-
-
     # ----------------------------------------------
     # 9A. Model disagreement
-=======
-    # 6. Model disagreement
->>>>>>> 428dd072eb99bb7095daacdccaf30e48f581076e
     # ----------------------------------------------
 
     model_disagreement = risk_engine.calculate_mdi(
@@ -231,6 +195,7 @@ def predict_url(url):
         "prediction": prediction,
         "probability": phishing_probability,
         "lightgbm_probability": phishing_probability,
+        "lightgbm_policy": lightgbm_policy,
         "bert_probability": bert_probability,
         "gnn_probability": gnn_probability,
         "confidence": confidence,

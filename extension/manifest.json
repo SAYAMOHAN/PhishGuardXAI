@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PhishGuard AI - Real-Time Phishing Protection",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "AI-Based Real-Time Phishing Website Detection using Multi-Layer Ensemble Learning (BERT, GNN, LightGBM & Adaptive Risk Assessment).",
   "permissions": [
     "activeTab",

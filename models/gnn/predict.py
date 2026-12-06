@@ -1,17 +1,17 @@
 
 from pathlib import Path
-from urllib.parse import urlparse
-import ipaddress
-import re
+import sys
 
 import numpy as np
-import pandas as pd
 import torch
 from torch import nn
 from torch_geometric.nn import GCNConv
 
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from backend.feature_extractor import FEATURE_NAMES_26, extract_features_26
 CHECKPOINT_PATH = ROOT / "models" / "gnn" / "saved_model" / "url_gcn.pt"
 
 
@@ -30,39 +30,6 @@ class URLGCN(nn.Module):
         return self.classifier(x)
 
 
-def _features(url):
-    """Keep the feature order identical to the training script."""
-    value = str(url).strip()
-    candidate = value if "://" in value else "http://" + value
-
-    try:
-        host = (urlparse(candidate).hostname or "").lower().rstrip(".")
-    except ValueError:
-        host = ""
-
-    is_ip = 0
-    try:
-        ipaddress.ip_address(host)
-        is_ip = 1
-    except ValueError:
-        pass
-
-    return np.array([[
-        len(value),
-        value.count("."),
-        value.count("-"),
-        sum(ch.isdigit() for ch in value),
-        value.count("/"),
-        value.count("?"),
-        value.count("="),
-        value.count("@"),
-        int(value.lower().startswith("https://")),
-        len(host),
-        host.count("."),
-        is_ip,
-    ]], dtype=np.float32)
-
-
 _checkpoint = torch.load(
     CHECKPOINT_PATH,
     map_location="cpu",
@@ -78,15 +45,24 @@ _model.eval()
 
 _MEAN = np.asarray(_checkpoint["scaler_mean"], dtype=np.float32)
 _SCALE = np.asarray(_checkpoint["scaler_scale"], dtype=np.float32)
-_THRESHOLD = float(_checkpoint["decision_threshold"])
+GNN_DECISION_THRESHOLD = float(_checkpoint["decision_threshold"])
+_FEATURE_NAMES = _checkpoint.get("feature_names", FEATURE_NAMES_26)
+
+
+def _features(url):
+    """Use the backend's exact 26-feature extraction and saved column order."""
+    extracted = extract_features_26(url)
+    return np.asarray(
+        [[extracted[name] for name in _FEATURE_NAMES]], dtype=np.float32
+    )
 
 
 def predict_gnn(url: str) -> float:
     """
     Return the model's phishing probability for a URL.
 
-    IMPORTANT: this uses a single-node graph with a self-loop.
-    It is an integration approximation, not the graph evaluation setup.
+    The candidate was trained/evaluated on isolated URL nodes, matching this
+    live inference path. It does not fetch or inspect page DOM structure.
     """
     raw = _features(url)
     scale = np.where(_SCALE == 0, 1.0, _SCALE)
@@ -106,9 +82,9 @@ def predict_gnn_label(url: str) -> dict:
     probability = predict_gnn(url)
     return {
         "phishing_probability": probability,
-        "threshold": _THRESHOLD,
-        "prediction": int(probability >= _THRESHOLD),
-        "inference_mode": "single_node_self_loop_approximation",
+        "threshold": GNN_DECISION_THRESHOLD,
+        "prediction": int(probability >= GNN_DECISION_THRESHOLD),
+        "inference_mode": "single_node_url_feature_gcn",
     }
 
 

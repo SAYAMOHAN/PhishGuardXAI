@@ -1,0 +1,36 @@
+{
+  "model": "URL GCN",
+  "selected_threshold": 0.55,
+  "seed": 42,
+  "nodes": 99805,
+  "inference_graph": "one URL node with self-loop; no live DOM graph",
+  "input_feature_count": 26,
+  "class_weights": [
+    0.6397081017494202,
+    2.289445400238037
+  ],
+  "train_nodes": 64164,
+  "validation_nodes": 14958,
+  "test_nodes": 20683,
+  "train_unique_hostnames": 33032,
+  "validation_unique_hostnames": 8259,
+  "test_unique_hostnames": 10323,
+  "best_epoch": 29,
+  "best_validation_f1": 0.6326695807026065,
+  "test_accuracy": 0.8572257409466711,
+  "test_precision": 0.734994640943194,
+  "test_recall": 0.5827490970894412,
+  "test_f1": 0.6500770233439981,
+  "test_roc_auc": 0.8731179744441392,
+  "test_confusion_matrix": [
+    [
+      14987,
+      989
+    ],
+    [
+      1964,
+      2743
+    ]
+  ],
+  "note": "URL-feature GCN candidate; hostname-grouped split; isolated-node training mirrors live inference; class-weighted loss; CPU training."
+}

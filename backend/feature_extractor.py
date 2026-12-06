@@ -64,9 +64,9 @@ SUSPICIOUS_KEYWORDS = [
 ]
 
 SHORTENING_SERVICES = [
-    "bit.ly", "tinyurl.com", "t.co", "goo.gl",
-    "ow.ly", "is.gd", "buff.ly", "rebrand.ly",
-    "cutt.ly", "shorturl.at"
+    "bit.ly", "tinyurl.com", "goo.gl", "t.co",
+    "ow.ly", "is.gd", "buff.ly", "adf.ly",
+    "bit.do", "cutt.ly", "shorturl.at"
 ]
 
 
@@ -82,10 +82,21 @@ FEATURE_NAMES_26 = [
 ]
 
 
+
 def extract_features_26(url):
     """Extract the 26 URL features used by the candidate model."""
-    url = str(url)
+
+    url = str(url).strip()
+
+    # Add scheme consistently for bare domains
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+
+    # Normalize www consistently
+    url = re.sub(r'(?i)(https?://)www\.', r'\1', url)
+
     url_lower = url.lower()
+
 
     parsed = urlparse(url if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", url)
                       else "http://" + url)

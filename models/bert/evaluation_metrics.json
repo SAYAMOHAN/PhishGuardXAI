@@ -1,23 +1,31 @@
 {
-  "accuracy": 0.9266666666666666,
-  "precision": 0.8699186991869918,
-  "recall": 0.7925925925925926,
-  "f1": 0.8294573643410853,
-  "roc_auc": 0.9520191158900837,
+  "accuracy": 0.9557356608478803,
+  "precision": 0.9741784037558685,
+  "recall": 0.8736842105263158,
+  "f1": 0.9211986681465039,
+  "roc_auc": 0.979583236212764,
   "confusion_matrix": [
     [
-      449,
-      16
+      1118,
+      11
     ],
     [
-      28,
-      107
+      60,
+      415
     ]
   ],
-  "test_rows": 600,
-  "training_rows": 2800,
-  "validation_rows": 600,
+  "best_validation_f1": 0.9195402298850575,
+  "test_rows": 1604,
+  "training_rows": 5132,
+  "validation_rows": 1264,
   "seed": 42,
   "max_length": 96,
-  "note": "Small-subset pipeline test; not final full-dataset results."
+  "note": "CPU-sized candidate; hostname-grouped holdout. Not full-dataset results.",
+  "baseline_same_test_split": {
+    "accuracy": 0.922069825436409,
+    "precision": 0.926829268292683,
+    "recall": 0.8,
+    "f1": 0.8587570621468926,
+    "roc_auc": 0.949443848771619
+  }
 }

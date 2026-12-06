@@ -21,3 +21,40 @@ Thumbs.db
 
 # Antigravity artifacts
 .gemini/
+.env
+.env.*
+!.env.example
+
+
+# Additional Python environments
+venv312/
+
+# Local databases - do not upload private scan history
+*.db
+*.sqlite
+*.sqlite3
+
+# Temporary model backups
+*_backup.pkl
+*_before*.pkl
+
+# BERT backup models
+/models/bert/saved_model_before_candidate/
+/models/bert/candidate_model/
+/models/bert/candidate_model_hard_negative_20261111/
+
+# GNN backup checkpoints
+/models/gnn/saved_model/url_gcn_before_bert_gnn_improvement.pt
+/models/gnn/saved_model/url_gcn_candidate.pt
+
+# LightGBM unused models
+/models/lightgbm/lightgbm_model_26_backup.pkl
+/models/lightgbm/lightgbm_model_26_candidate.pkl
+/models/lightgbm/lightgbm_model_26_domain_candidate.pkl
+/models/lightgbm/lightgbm_model_26_parity_before_preprocessing_fix.pkl
+
+# Backend backup
+/backend/services/prediction_service_backup.py
+
+# Unverified research dataset
+/dataset/bert_safe_hard_negative_seed_2026-11-11.csv

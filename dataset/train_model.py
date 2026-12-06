@@ -29,7 +29,16 @@ import numpy as np
 import pandas as pd
 from urllib.parse import urlparse
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score
+from sklearn.metrics import (
+    confusion_matrix,
+    classification_report,
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    roc_auc_score,
+    roc_curve
+)
 
 try:
     from lightgbm import LGBMClassifier
@@ -68,7 +77,15 @@ def extract_improved_features_single(url_raw):
     """
     Extracts 26 features matching Cell 47 / Cell 60 of notebook.
     """
-    url = str(url_raw)
+    url = str(url_raw).strip()
+
+    # Match the Flask API's scheme handling
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+
+    # Normalize www consistently
+    url = re.sub(r'(?i)(https?://)www\.', r'\1', url)
+
     url_lower = url.lower()
     
     # 1. Base URL features
@@ -224,23 +241,144 @@ def train_and_save_model():
     model.fit(X_train, y_train)
     print(f"LightGBM Model 2 fitted in {time.time() - t_train0:.2f} seconds.")
 
+    
+    # ==========================================
+    # HELD-OUT TEST EVALUATION
+    # ==========================================
+
+    # Predicted class labels
     y_pred = model.predict(X_test)
 
-    acc = accuracy_score(y_test, y_pred)
-    prec = precision_score(y_test, y_pred, zero_division=0)
-    rec = recall_score(y_test, y_pred, zero_division=0)
+    # Predicted phishing probabilities
+    y_prob = model.predict_proba(X_test)[:, 1]
+
+        # ==========================================
+    # FALSE POSITIVE INVESTIGATION
+    # ==========================================
+
+    # Recreate the exact same stratified test URL split
+    _, url_test, _, _ = train_test_split(
+        df["URL"],
+        y,
+        test_size=0.20,
+        random_state=42,
+        stratify=y
+    )
+
+    # Find legitimate URLs predicted as phishing
+    false_positive_mask = (y_test == 0) & (y_pred == 1)
+
+    false_positive_urls = pd.DataFrame({
+        "URL": url_test.iloc[
+            false_positive_mask.nonzero()[0]
+        ].values,
+        "Actual_Label": y_test[false_positive_mask],
+        "Phishing_Probability": y_prob[false_positive_mask]
+    })
+
+    # Show the highest-confidence false positives
+    false_positive_urls = false_positive_urls.sort_values(
+        by="Phishing_Probability",
+        ascending=False
+    )
+
+    print("\nTOP 20 FALSE POSITIVE URLS:")
+    print(false_positive_urls.head(20).to_string(index=False))
+
+    # Feature importance
+    importance = pd.DataFrame({
+        "Feature": model.feature_name_,
+        "Importance": model.feature_importances_
+    }).sort_values(by="Importance", ascending=False)
+
+    print("\nTOP 15 LIGHTGBM FEATURES:")
+    print(importance.head(15).to_string(index=False))
+
+    # Confusion matrix
+    tn, fp, fn, tp = confusion_matrix(
+        y_test, y_pred, labels=[0, 1]
+    ).ravel()
+
+    # Metrics
+    accuracy = accuracy_score(y_test, y_pred)
+    precision = precision_score(y_test, y_pred, zero_division=0)
+    recall = recall_score(y_test, y_pred, zero_division=0)
     f1 = f1_score(y_test, y_pred, zero_division=0)
+    roc_auc = roc_auc_score(y_test, y_prob)
 
-    print("\n" + "-" * 40)
-    print("--- IMPROVED LIGHTGBM MODEL (MODEL 2) RESULTS ---")
-    print(f"   Accuracy  : {acc * 100:.2f}%")
-    print(f"   Precision : {prec * 100:.2f}%")
-    print(f"   Recall    : {rec * 100:.2f}%")
-    print(f"   F1-Score  : {f1 * 100:.2f}%")
-    print(f"   Tested on : {len(X_test):,} validation URLs")
-    print("-" * 40 + "\n")
+    # Legitimate URLs and phishing URLs
+    legitimate_count = int((y_test == 0).sum())
+    phishing_count = int((y_test == 1).sum())
 
-    os.makedirs(MODEL_DIR, exist_ok=True)
+    # False-positive rate
+    fpr = fp / (fp + tn) if (fp + tn) > 0 else 0
+
+    print("\n" + "=" * 60)
+    print("LIGHTGBM HELD-OUT TEST EVALUATION")
+    print("=" * 60)
+
+    print(f"Legitimate URLs Count : {legitimate_count}")
+    print(f"False Positives       : {fp}")
+    print(f"False Positive Rate   : {fpr * 100:.2f}%")
+
+    print(f"\nPhishing URLs Count   : {phishing_count}")
+    print(f"True Positives        : {tp}")
+    print(f"Recall                : {recall * 100:.2f}%")
+
+    print(f"\nAccuracy              : {accuracy * 100:.2f}%")
+    print(f"Precision             : {precision * 100:.2f}%")
+    print(f"F1-Score              : {f1 * 100:.2f}%")
+    print(f"ROC-AUC               : {roc_auc:.4f}")
+
+    print("\nConfusion Matrix:")
+    print("                 Predicted Legitimate  Predicted Phishing")
+    print(f"Actual Legitimate       {tn:8d}             {fp:8d}")
+    print(f"Actual Phishing         {fn:8d}             {tp:8d}")
+
+    print("\nClassification Report:")
+    print(classification_report(
+        y_test,
+        y_pred,
+        target_names=["Legitimate", "Phishing"],
+        zero_division=0
+    ))
+
+    print("=" * 60)
+
+
+    # ==========================================
+    # EXPLORATORY THRESHOLD ANALYSIS
+    # ==========================================
+
+    print("\nEXPLORATORY THRESHOLD ANALYSIS")
+    print("Threshold | FPR (%) | Recall (%) | Precision (%) | F1 (%)")
+
+    for threshold in [0.50, 0.60, 0.70, 0.80, 0.90, 0.95]:
+        threshold_pred = (y_prob >= threshold).astype(int)
+
+        tn_t, fp_t, fn_t, tp_t = confusion_matrix(
+            y_test, threshold_pred, labels=[0, 1]
+        ).ravel()
+
+        fpr_t = fp_t / (fp_t + tn_t) if (fp_t + tn_t) else 0
+        recall_t = recall_score(
+            y_test, threshold_pred, zero_division=0
+        )
+        precision_t = precision_score(
+            y_test, threshold_pred, zero_division=0
+        )
+        f1_t = f1_score(
+            y_test, threshold_pred, zero_division=0
+        )
+
+        print(
+            f"{threshold:8.2f} | "
+            f"{fpr_t * 100:7.2f} | "
+            f"{recall_t * 100:10.2f} | "
+            f"{precision_t * 100:13.2f} | "
+            f"{f1_t * 100:6.2f}"
+        )
+
 
     with open(MODEL_PATH, "wb") as f:
         pickle.dump(model, f)

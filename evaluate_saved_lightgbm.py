@@ -80,25 +80,26 @@ probabilities = model.predict_proba(X_test)[:, 1]
 for threshold in [0.30, 0.40, 0.50, 0.60]:
     predictions = (probabilities >= threshold).astype(int)
 
+    tn, fp, fn, tp = confusion_matrix(
+        y_test, predictions, labels=[0, 1]
+    ).ravel()
+
+    accuracy = accuracy_score(y_test, predictions)
+    precision = precision_score(y_test, predictions, zero_division=0)
+    recall = recall_score(y_test, predictions, zero_division=0)
+    f1 = f1_score(y_test, predictions, zero_division=0)
+
+    fpr = fp / (fp + tn) if (fp + tn) else 0
+    specificity = tn / (tn + fp) if (tn + fp) else 0
+
     print(f"\nThreshold: {threshold:.2f}")
-    print(f"Accuracy:  {accuracy_score(y_test, predictions):.4f}")
-    print(
-        f"Precision: "
-        f"{precision_score(y_test, predictions, zero_division=0):.4f}"
-    )
-    print(
-        f"Recall:    "
-        f"{recall_score(y_test, predictions, zero_division=0):.4f}"
-    )
-    print(
-        f"F1-score:  "
-        f"{f1_score(y_test, predictions, zero_division=0):.4f}"
-    )
-
-predictions = (probabilities >= 0.30).astype(int)
-
-print("\nConfusion matrix at threshold 0.30:")
-print(confusion_matrix(y_test, predictions, labels=[0, 1]))
+    print(f"Accuracy: {accuracy:.4f}")
+    print(f"Precision: {precision:.4f}")
+    print(f"Recall: {recall:.4f}")
+    print(f"F1-score: {f1:.4f}")
+    print(f"False Positive Rate: {fpr:.4%}")
+    print(f"Specificity: {specificity:.4%}")
+    print(f"TN={tn}, FP={fp}, FN={fn}, TP={tp}")
 
 print("\nClassification report at threshold 0.30:")
 print(
@@ -110,3 +111,25 @@ print(
         zero_division=0,
     )
 )
+
+from sklearn.metrics import confusion_matrix
+
+# Evaluate false positives at threshold 0.50
+threshold = 0.40
+
+predictions = (probabilities >= threshold).astype(int)
+
+cm = confusion_matrix(y_test, predictions)
+
+tn, fp, fn, tp = cm.ravel()
+
+fpr = fp / (fp + tn)
+specificity = tn / (tn + fp)
+
+print("\n===== FALSE POSITIVE ANALYSIS =====")
+print(f"True Negatives: {tn}")
+print(f"False Positives: {fp}")
+print(f"False Negatives: {fn}")
+print(f"True Positives: {tp}")
+print(f"False Positive Rate: {fpr:.4%}")
+print(f"Specificity: {specificity:.4%}")

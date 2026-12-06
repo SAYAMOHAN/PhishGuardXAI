@@ -287,7 +287,7 @@ async function initRecentScansOnHome() {
                     <td>
                         <div class="domain-info">
                             <i class="fa-solid ${(item.verdict || item.status) === 'Safe' || (item.verdict || item.status) === 'SAFE' ? 'fa-lock text-success' : 'fa-unlock text-danger'}"></i>
-                            <span class="domain-name">${escapeHtml(item.url)}</span>
+                            <a href="result.html?url=${encodeURIComponent(item.url)}" class="domain-name" title="Open previous scan report">${escapeHtml(item.url)}</a>
                         </div>
                     </td>
                     <td>${item.scanned_at || item.date || 'Recently'}</td>
@@ -389,7 +389,7 @@ function initUrlScanner() {
         const inspectionSteps = [
             "1/7 Extracting 30+ lexical & structural URL features...",
             "2/7 Running BERT Deep NLP Contextual Tokenizer...",
-            "3/7 Computing Graph Neural Network (GNN) DOM embeddings...",
+            "3/7 Scoring URL structure with the GNN...",
             "4/7 Executing LightGBM Gradient Boosting inference...",
             "5/7 Calculating SHAP Explainable AI (XAI) feature evidence...",
             "6/7 Querying OSINT Threat Intelligence (Domain Age, SSL, WHOIS, DNS)...",
@@ -467,95 +467,73 @@ async function analyzeAndPopulateResult(targetUrl) {
     const intelBlacklist = document.getElementById('intelBlacklist');
 
     let resultData = null;
+    let scanFailureMessage = "The scan service did not return a result.";
 
-    // Attempt to query live Flask REST API endpoint
+    // A scan result must come from the backend's loaded models. Never create
+    // synthetic model scores in the browser when the service is unavailable.
     try {
         const apiEndpoint = localStorage.getItem('phishguard_api_endpoint') || '/api/scan';
         const response = await fetch(`${apiEndpoint}?url=${encodeURIComponent(targetUrl)}`);
-        
-        if (response.ok) {
-            resultData = await response.json();
+        if (!response.ok) {
+            throw new Error(`Scan service returned HTTP ${response.status}`);
         }
+        resultData = await response.json();
     } catch (err) {
-        console.log('[API Note] Flask API server offline. Using client-side analysis.');
+        scanFailureMessage = err && err.message ? err.message : scanFailureMessage;
     }
 
-    // Fallback Client-side Heuristic Simulation matching exact API JSON schema
-    if (!resultData) {
-        const lowerUrl = targetUrl.toLowerCase();
-        const phishingKeywords = ['paypal', 'login', 'verify', 'account', 'secure', 'bank', 'update', 'billing', 'signin', 'confirm'];
-        
-        const hasPhishKeyword = phishingKeywords.some(kw => lowerUrl.includes(kw));
-        const isHttp = !lowerUrl.startsWith('https://');
-        const hyphenCount = (lowerUrl.match(/-/g) || []).length;
-        const isLongUrl = targetUrl.length > 50;
+    const probabilityFields = [
+        resultData && resultData.bert_probability,
+        resultData && resultData.gnn_probability,
+        resultData && resultData.lightgbm_probability,
+    ];
+    const hasValidModelOutputs = probabilityFields.every(
+        value => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
+    );
+    const hasValidRiskMetrics = resultData
+        && typeof resultData.risk_score === "number"
+        && Number.isFinite(resultData.risk_score)
+        && typeof resultData.model_disagreement === "number"
+        && Number.isFinite(resultData.model_disagreement);
 
-        let p_lgb = 0.15;
-        let p_bert = 0.12;
-        let p_gnn = 0.14;
-
-        if (hasPhishKeyword || (isHttp && hyphenCount >= 2) || (isHttp && isLongUrl)) {
-            p_lgb = 0.96;
-            p_bert = 0.94;
-            p_gnn = 0.91;
+    if (!resultData || !hasValidModelOutputs || !hasValidRiskMetrics || !(resultData.decision || resultData.verdict)) {
+        const unavailable = document.createElement('section');
+        unavailable.setAttribute('role', 'alert');
+        unavailable.style.cssText = 'margin:16px 0;padding:18px 22px;border:1px solid #f59e0b;border-radius:12px;background:#451a03;color:#fde68a;';
+        unavailable.textContent = `Scan unavailable. No model scores were generated. ${scanFailureMessage}`;
+        const hero = document.querySelector('.result-hero-card');
+        if (hero) hero.insertAdjacentElement('afterend', unavailable);
+        document.querySelectorAll('.grid-card').forEach(section => { section.hidden = true; });
+        if (verdictBadge) {
+            verdictBadge.className = 'verdict-badge suspicious-badge';
+            verdictBadge.textContent = 'SCAN UNAVAILABLE';
         }
+        if (riskScoreVal) riskScoreVal.textContent = '— / 100';
+        if (riskSubText) riskSubText.textContent = 'No model result available';
+        if (confidenceVal) confidenceVal.textContent = '—';
+        if (mdiVal) mdiVal.textContent = '—';
+        if (mdiStatusPill) mdiStatusPill.textContent = 'No model result';
+        return;
+    }
 
-        const modelProbs = [p_bert, p_gnn, p_lgb];
-        const meanProb = (p_bert + p_gnn + p_lgb) / 3;
-        const variance = modelProbs.reduce((sq, n) => sq + Math.pow(n - meanProb, 2), 0) / 3;
-        const mdi = Math.sqrt(variance);
-
-        const prs = (0.35 * p_bert + 0.35 * p_lgb + 0.30 * p_gnn);
-        const score = Math.round(prs * 100 * 10) / 10;
-
-        let decision = "SAFE";
-        let verdict = "Safe";
-        if (score >= 80) { decision = "PHISHING"; verdict = "Phishing"; }
-        else if (score >= 55) { decision = "HIGH_RISK"; verdict = "High Risk"; }
-        else if (score >= 30) { decision = "SUSPICIOUS"; verdict = "Suspicious"; }
-
-        resultData = {
-            url: targetUrl,
-            verdict: verdict,
-            decision: decision,
-            risk_score: score,
-            confidence: 97.5,
-            bert_probability: Math.round(p_bert * 100) / 100,
-            gnn_probability: Math.round(p_gnn * 100) / 100,
-            lightgbm_probability: Math.round(p_lgb * 100) / 100,
-            model_disagreement: Math.round(mdi * 10000) / 10000,
-            threat_intelligence: {
-                domain_age: decision === "SAFE" ? "2,450 days" : "12 days",
-                ssl_status: isHttp ? "Invalid / Expired" : "Valid RSA/ECC 2048-bit",
-                whois_status: decision === "SAFE" ? "Registered & Verified" : "Privacy Protected / Hidden",
-                dns_status: decision === "SAFE" ? "Standard A/MX Verified" : "Suspicious MX Routing",
-                reputation: decision === "PHISHING" ? "Blacklisted (PhishTank)" : (decision === "HIGH_RISK" ? "Suspicious Flag" : "Clean Reputation"),
-                blacklist_status: (decision === "PHISHING" || decision === "HIGH_RISK") ? "Flagged" : "Clean"
-            },
-            features: {
-                URL_Length: targetUrl.length,
-                Has_HTTPS: isHttp ? 0 : 1,
-                No_of_Hyphens: hyphenCount,
-                No_of_Dots: (targetUrl.split('.').length - 1),
-                No_of_Digits: (targetUrl.match(/\d/g) || []).length,
-                Digit_Ratio: (targetUrl.match(/\d/g) || []).length / targetUrl.length,
-                No_of_Slashes: (targetUrl.split('/').length - 1),
-                Suspicious_Keyword_Count: hasPhishKeyword ? 1 : 0
-            },
-            shap_features: [
-                { feature: 'Brand Impersonation Keyword', value: hasPhishKeyword ? '+0.32' : '-0.15', impact: hasPhishKeyword ? 'danger' : 'success' },
-                { feature: 'HTTPS Encryption Protocol', value: isHttp ? '+0.28' : '-0.22', impact: isHttp ? 'danger' : 'success' },
-                { feature: 'Domain Age & WHOIS Record', value: decision === "SAFE" ? '-0.18' : '+0.24', impact: decision === "SAFE" ? 'success' : 'danger' },
-                { feature: 'Hyphen Count & Subdomains', value: hyphenCount >= 2 ? '+0.18' : '-0.05', impact: hyphenCount >= 2 ? 'danger' : 'success' }
-            ],
-            reasons: hasPhishKeyword || isHttp ? [
-                { type: 'danger', title: 'Typosquatting & Brand Impersonation', desc: 'URL contains sensitive authentication or financial lure keywords.' },
-                { type: isHttp ? 'danger' : 'warning', title: isHttp ? 'Missing SSL Certificate' : 'Suspicious Lexical Pattern', desc: isHttp ? 'Unencrypted HTTP transmission protocol.' : 'Multiple domain hyphens detected.' }
-            ] : [
-                { type: 'success', title: 'Verified Standard Domain', desc: 'Domain structure displays clean syntax and standard safety patterns.' },
-                { type: 'success', title: 'Active SSL Encryption', desc: 'Secure HTTPS protocol verified with active encryption certificate.' }
-            ]
-        };
+    // Normalize backend verdict casing before any UI component reads it.
+    const decisionKey = String(resultData.decision ?? resultData.verdict ?? "")
+        .trim()
+        .toUpperCase()
+        .replace(/[\s-]+/g, "_");
+    const decisionMap = {
+        SAFE: "SAFE",
+        SUSPICIOUS: "SUSPICIOUS",
+        HIGH_RISK: "HIGH_RISK",
+        PHISHING: "PHISHING"
+    };
+    if (decisionMap[decisionKey]) {
+        resultData.decision = decisionMap[decisionKey];
+    } else {
+        const score = Number(resultData.risk_score);
+        resultData.decision = Number.isFinite(score)
+            ? (score >= 80 ? "PHISHING" : score >= 55 ? "HIGH_RISK" : score >= 30 ? "SUSPICIOUS" : "SAFE")
+            : "SUSPICIOUS";
     }
 
     // 1. Update Scanned URL Header
@@ -578,7 +556,7 @@ async function analyzeAndPopulateResult(targetUrl) {
             playCyberAudio('threat');
         } else {
             verdictBadge.className = 'verdict-badge safe-badge';
-            verdictBadge.innerHTML = `<i class="fa-solid fa-shield-check"></i> <span>SAFE WEBSITE VERIFIED</span>`;
+            verdictBadge.innerHTML = `<i class="fa-solid fa-shield-check"></i> <span>LOW RISK — NO CONFIRMED THREAT</span>`;
             playCyberAudio('safe');
         }
     }
@@ -586,44 +564,42 @@ async function analyzeAndPopulateResult(targetUrl) {
     // 3. Update Risk & Confidence Score Gauges
     if (riskScoreVal) {
         riskScoreVal.textContent = `${resultData.risk_score}/100`;
-        const dec = resultData.decision || 'SAFE';
-        if (dec === 'PHISHING' || dec === 'HIGH_RISK') {
-            riskScoreVal.className = 'score-value text-danger';
-        } else if (dec === 'SUSPICIOUS') {
-            riskScoreVal.className = 'score-value text-warning';
-        } else {
-            riskScoreVal.className = 'score-value text-success';
-        }
+        const modelRisk = Number(resultData.risk_score);
+        riskScoreVal.className = modelRisk >= 55
+            ? 'score-value text-danger'
+            : modelRisk >= 30 ? 'score-value text-warning' : 'score-value text-success';
     }
 
     if (riskSubText) {
         const dec = resultData.decision || 'SAFE';
-        riskSubText.textContent = dec === 'PHISHING' ? 'Critical Severity Threat' : (dec === 'HIGH_RISK' ? 'High Severity Risk' : (dec === 'SUSPICIOUS' ? 'Elevated Suspicious Signals' : 'Clean & Verified Host'));
+        riskSubText.textContent = dec === 'PHISHING' ? 'Critical Severity Threat' : (dec === 'HIGH_RISK' ? 'High Severity Risk' : (dec === 'SUSPICIOUS' ? 'Elevated Suspicious Signals' : (resultData.decision_source === 'reputation_consensus' ? 'Independent URL reputation consensus' : (resultData.decision_source === 'domain_reputation_consensus' ? 'Clean hostname report; URL itself unreported' : 'Low model score; no external verification'))));
     }
 
     if (riskProgressBar) {
-        riskProgressBar.style.width = `${resultData.risk_score}%`;
-        const dec = resultData.decision || 'SAFE';
-        if (dec === 'SAFE') {
-            riskProgressBar.style.background = 'linear-gradient(90deg, #34d399, #10b981)';
-        } else if (dec === 'SUSPICIOUS') {
-            riskProgressBar.style.background = 'linear-gradient(90deg, #fbbf24, #f59e0b)';
-        } else {
-            riskProgressBar.style.background = 'linear-gradient(90deg, #f97316, #ef4444)';
-        }
+        const modelRisk = Number(resultData.risk_score);
+        riskProgressBar.style.width = `${Math.min(100, Math.max(0, modelRisk))}%`;
+        riskProgressBar.style.background = modelRisk >= 55
+            ? 'linear-gradient(90deg, #f97316, #ef4444)'
+            : modelRisk >= 30
+                ? 'linear-gradient(90deg, #fbbf24, #f59e0b)'
+                : 'linear-gradient(90deg, #34d399, #10b981)';
     }
 
     if (confidenceVal) {
         confidenceVal.textContent = `${resultData.confidence}%`;
     }
+    const confidenceProgressBar = document.getElementById('confidenceProgressBar');
+    if (confidenceProgressBar) {
+        confidenceProgressBar.style.width = `${Math.min(100, Math.max(0, Number(resultData.confidence)))}%`;
+    }
 
     // 4. Update Model Disagreement Index (MDI)
     if (mdiVal) {
-        const mdi = resultData.model_disagreement !== undefined ? resultData.model_disagreement : 0.021;
+        const mdi = resultData.model_disagreement;
         mdiVal.textContent = mdi;
     }
     if (mdiStatusPill) {
-        const mdi = resultData.model_disagreement !== undefined ? resultData.model_disagreement : 0.021;
+        const mdi = resultData.model_disagreement;
         if (mdi > 0.15) {
             mdiStatusPill.className = 'mdi-badge mdi-high';
             mdiStatusPill.textContent = 'High Disagreement (Divergent Predictions)';
@@ -637,65 +613,96 @@ async function analyzeAndPopulateResult(targetUrl) {
     }
 
     // 5. Update Individual Model Cards (BERT, GNN, LightGBM)
-    const bertPct = Math.round((resultData.bert_probability || 0.94) * 100);
-    const gnnPct = Math.round((resultData.gnn_probability || 0.91) * 100);
-    const lgbPct = Math.round((resultData.lightgbm_probability || 0.96) * 100);
+    const bertProbability = resultData.bert_probability;
+    const bertPct = Math.round(bertProbability * 100);
+    const gnnProbability = resultData.gnn_probability;
+    const gnnPct = Math.round(gnnProbability * 100);
+    const lgbRawProbability = resultData.lightgbm_probability;
+    const lgbPct = Math.round(lgbRawProbability * 100);
+    const formatProbability = probability => {
+        const percent = Math.max(0, Math.min(100, probability * 100));
+        if (percent === 0) return '0%';
+        const digits = percent < 1 ? 2 : 1;
+        return `${percent.toFixed(digits)}%`;
+    };
+    const lgbPolicyNote = document.getElementById('lgbPolicyNote');
+    if (lgbPolicyNote) {
+        lgbPolicyNote.textContent = 'Unmodified output from the loaded LightGBM model.';
+    }
 
-    if (bertProbVal) bertProbVal.textContent = `${bertPct}%`;
+    if (bertProbVal) bertProbVal.textContent = formatProbability(bertProbability);
     if (bertProgressFill) bertProgressFill.style.width = `${bertPct}%`;
     if (bertPredPill) {
-        bertPredPill.className = `model-pred-pill ${bertPct >= 50 ? 'badge-phishing' : 'badge-safe'}`;
-        bertPredPill.textContent = bertPct >= 50 ? 'Phishing' : 'Safe';
+        const bertIsPhishing = bertProbability >= 0.5;
+        bertPredPill.className = `model-pred-pill ${bertIsPhishing ? 'badge-phishing' : 'badge-safe'}`;
+        bertPredPill.textContent = bertIsPhishing ? 'Phishing' : 'Safe';
     }
 
-    if (gnnProbVal) gnnProbVal.textContent = `${gnnPct}%`;
+    if (gnnProbVal) gnnProbVal.textContent = formatProbability(gnnProbability);
     if (gnnProgressFill) gnnProgressFill.style.width = `${gnnPct}%`;
     if (gnnPredPill) {
-        gnnPredPill.className = `model-pred-pill ${gnnPct >= 50 ? 'badge-phishing' : 'badge-safe'}`;
-        gnnPredPill.textContent = gnnPct >= 50 ? 'Phishing' : 'Safe';
+        const gnnIsPhishing = Number(resultData.gnn_probability ?? 0) >= Number(resultData.gnn_threshold ?? 0.5);
+        gnnPredPill.className = `model-pred-pill ${gnnIsPhishing ? 'badge-phishing' : 'badge-safe'}`;
+        gnnPredPill.textContent = gnnIsPhishing ? 'Phishing' : 'Safe';
     }
 
-    if (lgbProbVal) lgbProbVal.textContent = `${lgbPct}%`;
+    if (lgbProbVal) lgbProbVal.textContent = formatProbability(lgbRawProbability);
     if (lgbProgressFill) lgbProgressFill.style.width = `${lgbPct}%`;
     if (lgbPredPill) {
-        lgbPredPill.className = `model-pred-pill ${lgbPct >= 50 ? 'badge-phishing' : 'badge-safe'}`;
-        lgbPredPill.textContent = lgbPct >= 50 ? 'Phishing' : 'Safe';
+        const lgbIsPhishing = lgbRawProbability >= 0.5;
+        lgbPredPill.className = `model-pred-pill ${lgbIsPhishing ? 'badge-phishing' : 'badge-safe'}`;
+        lgbPredPill.textContent = lgbIsPhishing ? 'Phishing' : 'Safe';
     }
 
     // Individual Model Details Snippets
     const bertTokenSnippet = document.getElementById('bertTokenSnippet');
+    const bertCalibrationNote = document.getElementById('bertCalibrationNote');
     const gnnNodeCount = document.getElementById('gnnNodeCount');
     const lgbSplitText = document.getElementById('lgbSplitText');
 
-    if (bertTokenSnippet) {
-        const tokens = targetUrl.replace(/https?:\/\//i, '').split(/[\/\.\-\_\?]/).filter(Boolean);
-        bertTokenSnippet.textContent = `[CLS] ${tokens.slice(0, 4).join(' [SEP] ')} [SEP]`;
+    if (bertTokenSnippet) bertTokenSnippet.textContent = targetUrl;
+    if (bertCalibrationNote) {
+        const rawBertProbability = Number(resultData.raw_bert_probability);
+        bertCalibrationNote.textContent = resultData.bert_probability_calibrated === true
+            ? `Validation-calibrated score; original BERT score: ${formatProbability(rawBertProbability)}.`
+            : 'Showing raw BERT score; a matching calibration profile was not loaded.';
     }
     if (gnnNodeCount) {
-        const dec = resultData.decision || 'SAFE';
-        gnnNodeCount.textContent = dec === 'PHISHING' || dec === 'HIGH_RISK' ? '184 DOM Nodes, 4 Anomaly Edges Flagged' : '112 DOM Nodes, Clean Structural Graph';
+        gnnNodeCount.textContent = '26 URL signals; single-node graph (page DOM not fetched)';
     }
     if (lgbSplitText) {
-        const dec = resultData.decision || 'SAFE';
-        lgbSplitText.textContent = dec === 'PHISHING' || dec === 'HIGH_RISK' ? 'Hyphen Count > 2 & Missing SSL (Gain: 4.82)' : 'URL Length & Digit Ratio Normal (Gain: 1.15)';
+        lgbSplitText.textContent = 'Per-scan feature importance is not available in this view.';
     }
 
     // 6. Update Threat Intelligence Grid
     const intel = resultData.threat_intelligence || {};
-    if (intelDomainAge) intelDomainAge.textContent = intel.domain_age || "12 days";
+    if (intelDomainAge) intelDomainAge.textContent = intel.domain_age || "Not checked";
     if (intelSslStatus) {
-        intelSslStatus.textContent = intel.ssl_status || "Valid";
-        intelSslStatus.className = `intel-val ${intel.ssl_status && intel.ssl_status.includes('Invalid') ? 'text-danger' : 'text-success'}`;
+        intelSslStatus.textContent = intel.ssl_status || "Not checked";
+        const sslStatus = String(intel.ssl_status || "").toLowerCase();
+        const sslClass = !sslStatus || sslStatus.includes('not included')
+            || sslStatus.includes('not present') || sslStatus.includes('unavailable')
+            ? '' : sslStatus.includes('failed verification') || sslStatus.includes('expired')
+                || sslStatus.includes('invalid')
+                ? 'text-danger' : sslStatus.includes('certificate verified')
+                    ? 'text-success' : 'text-warning';
+        intelSslStatus.className = `intel-val ${sslClass}`;
     }
-    if (intelWhoisStatus) intelWhoisStatus.textContent = intel.whois_status || "Verified";
-    if (intelDnsStatus) intelDnsStatus.textContent = intel.dns_status || "Valid A/MX";
+    if (intelWhoisStatus) intelWhoisStatus.textContent = intel.whois_status || "Not checked";
+    if (intelDnsStatus) intelDnsStatus.textContent = intel.dns_status || "Not checked";
     if (intelReputation) {
-        intelReputation.textContent = intel.reputation || "Clean";
-        intelReputation.className = `intel-val ${intel.reputation && intel.reputation.includes('Clean') ? 'text-success' : 'text-danger'}`;
+        intelReputation.textContent = intel.reputation || "Not checked";
+        const reputationClass = intel.is_malicious ? 'text-danger'
+            : (intel.is_benign || intel.is_domain_benign) ? 'text-success'
+            : (intel.available_sources && intel.available_sources.length ? 'text-warning' : '');
+        intelReputation.className = `intel-val ${reputationClass}`;
     }
     if (intelBlacklist) {
-        intelBlacklist.textContent = intel.blacklist_status || "Clean";
-        intelBlacklist.className = `intel-val ${intel.blacklist_status && intel.blacklist_status.includes('Flagged') ? 'text-danger' : 'text-success'}`;
+        intelBlacklist.textContent = intel.blacklist_status || "Not checked";
+        const blacklistClass = intel.is_malicious ? 'text-danger'
+            : (intel.is_benign || intel.is_domain_benign) ? 'text-success'
+            : (intel.available_sources && intel.available_sources.length ? 'text-warning' : '');
+        intelBlacklist.className = `intel-val ${blacklistClass}`;
     }
 
     // 7. Update Key Risk Indicators & Reasons List
@@ -760,7 +767,7 @@ async function analyzeAndPopulateResult(targetUrl) {
     // 9. Update SHAP Explainable AI (XAI) Chart
     const shapChartContainer = document.getElementById('shapChartContainer');
     const shapData = resultData.shap_features || resultData.shap_explanations;
-    if (shapChartContainer && shapData) {
+    if (shapChartContainer && Array.isArray(shapData) && shapData.length > 0) {
         shapChartContainer.innerHTML = shapData.map(s => {
             const valNum = parseFloat(s.value || s.contribution);
             const isRed = valNum > 0;
@@ -775,6 +782,8 @@ async function analyzeAndPopulateResult(targetUrl) {
                 </div>
             `;
         }).join('');
+    } else if (shapChartContainer) {
+        shapChartContainer.innerHTML = '<div class="shap-bar-item"><span class="shap-label">SHAP explanation is unavailable for this scan; the model prediction was still completed.</span></div>';
     }
 
     // 10. Update Security Recommendations Box
@@ -813,9 +822,22 @@ async function analyzeAndPopulateResult(targetUrl) {
             recommendationsBox.className = 'recommendations-box';
             recommendationsBox.style.backgroundColor = '#f0fdf4';
             recommendationsBox.style.borderColor = '#bbf7d0';
+            const source = resultData.decision_source;
+            const safeDescription = resultData.recommendation || (
+                source === 'reputation_consensus'
+                    ? 'An independent URL reputation report found no known malicious detections. This does not guarantee future safety.'
+                    : source === 'domain_reputation_consensus'
+                        ? 'The hostname has a clean reputation report, but the exact URL was not reported.'
+                        : 'The models returned a low combined score; this unfamiliar site has not been independently confirmed as legitimate.'
+            );
+            const safeHeading = source === 'reputation_consensus'
+                ? 'Clean URL reputation report'
+                : source === 'domain_reputation_consensus'
+                    ? 'Clean hostname reputation report'
+                    : 'No strong phishing signals detected';
             recDetails.innerHTML = `
-                <h4 style="color: #166534;">Website Appears Safe to Visit</h4>
-                <p style="color: #15803d;">Our AI ensemble verified clean domain structure and HTTPS security features.</p>
+                <h4 style="color: #166534;">${safeHeading}</h4>
+                <p style="color: #15803d;">${escapeHtml(safeDescription)}</p>
             `;
             recSteps.innerHTML = `
                 <li><i class="fa-solid fa-check text-success"></i> Verify that the domain matches your intended destination.</li>
@@ -920,7 +942,7 @@ function initHistoryTableActions() {
                         <td>
                             <div class="domain-info">
                                 <i class="fa-solid ${(item.status || '').toUpperCase() === 'SAFE' || item.status === 'Safe' ? 'fa-lock text-success' : 'fa-unlock text-danger'}"></i>
-                                <span class="domain-name">${escapeHtml(item.url)}</span>
+                                <a href="result.html?url=${encodeURIComponent(item.url)}" class="domain-name" title="Open previous scan report">${escapeHtml(item.url)}</a>
                             </div>
                         </td>
                         <td>
@@ -1260,7 +1282,7 @@ async function runSimulatedScan(targetUrl) {
         const isThreat = level === 'PHISHING' || level === 'HIGH RISK' || level === 'SUSPICIOUS';
 
         if (simTitle) simTitle.textContent = data.domain || targetUrl;
-        if (simSub) simSub.textContent = isThreat ? "🚨 WARNING: Dangerous phishing pattern detected by ensemble models!" : "✅ Domain verified safe by multi-model ensemble.";
+        if (simSub) simSub.textContent = isThreat ? "🚨 A strong threat signal needs review." : "No strong threat signal was detected; this does not verify an unfamiliar domain.";
         if (simBadge) {
             simBadge.innerHTML = isThreat ? `<i class="fa-solid fa-triangle-exclamation"></i> Threat Detected` : `<i class="fa-solid fa-circle-check"></i> Safe Page`;
         }

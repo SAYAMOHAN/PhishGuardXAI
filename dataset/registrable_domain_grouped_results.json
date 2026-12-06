@@ -1,0 +1,28 @@
+{
+  "split": "GroupShuffleSplit by registrable domain, test_size=0.20, random_state=42",
+  "threshold": 0.5,
+  "cleaned_rows": 506374,
+  "unique_registrable_domains": 151468,
+  "train_rows": 401708,
+  "test_rows": 104666,
+  "train_label_counts": {
+    "0": 311134,
+    "1": 90574
+  },
+  "test_label_counts": {
+    "0": 81744,
+    "1": 22922
+  },
+  "domain_overlap": 0,
+  "accuracy": 0.8936426346664629,
+  "precision": 0.8310309973045822,
+  "recall": 0.6456242910740773,
+  "f1": 0.7266879450036828,
+  "roc_auc": 0.9242143005070391,
+  "confusion_matrix_tn_fp_fn_tp": [
+    78735,
+    3009,
+    8123,
+    14799
+  ]
+}
